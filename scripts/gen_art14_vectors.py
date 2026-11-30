@@ -77,7 +77,8 @@ def build_notices(work):
                        lk, drop, "4ef61281e69d693e3560185bf81ec5474179ea98", now=NOW, new_id=new_id)
         # a notice built here (cra-srp/2, as `cra notice` writes it), for another vulnerability of the same product
         n = SRPNotice(stream="vulnerability", stage="early_warning", fields=dict(NATIVE_EW), notice_id=new_id(),
-                      generated_utc=NOW.isoformat(timespec="seconds"))
+                      generated_utc=NOW.isoformat(timespec="seconds"),
+                      glossary_version="enisa_srp_glossary_20261112")   # the vectors of 13/11/2026: glossary 1.6, frozen
         lk.bind_notice(n)
         dr = DryRunDrop(drop).prepare(n)
         lk.record_notice(n, dr)

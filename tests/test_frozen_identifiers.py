@@ -44,6 +44,8 @@ DIGESTS = {
     "spec/art14-filing/v0.2/vectors": (61, "6a8ab1446df359f46e5c331f2859d01974b7019d2a6bf95a6c85f78fd8c82d7e"),
     "tests/fixtures": (89, "48a1ff375d36a88e0572497d80e9c2eb6cf1cdf478a488417f0e3a5aec6d65d5"),
 }
+# files added under those trees after the rename, by name: what was there before stays byte for byte, these are new
+ADDED_AFTER_THE_RENAME = {"tests/fixtures/enisa/enisa_srp_glossary_20261130.html"}   # ENISA glossary 1.7, read 30/11/2026
 
 
 def tree_digest(root, rel):
@@ -52,6 +54,8 @@ def tree_digest(root, rel):
         dirs[:] = sorted(x for x in dirs if x != "__pycache__")
         for fn in files:
             p = os.path.join(d, fn)
+            if os.path.relpath(p, root).replace(os.sep, "/") in ADDED_AFTER_THE_RENAME:
+                continue
             with open(p, "rb") as f:
                 lines.append((os.path.relpath(p, root).replace(os.sep, "/"), hashlib.sha256(f.read()).hexdigest()))
     lines.sort()

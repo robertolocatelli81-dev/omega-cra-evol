@@ -37,16 +37,17 @@ from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .ledger import parse_line, read_regular
 from .outputs import OutputNotWritten, commit_tmp, write_tmp
-from .srp_notice import (CURRENT_GLOSSARY, PEC_OPTIONS, RULE9_STAGES, STAGES, DryRunDrop, SourcedSRPNotice, _present,
-                         _type_ok, schema)
+from .srp_notice import (CURRENT_GLOSSARY, PEC_OPTIONS, RULE9_STAGES, STAGES, DryRunDrop, SourcedSRPNotice,
+                         _DATETIME_FORMATS, _present, _type_ok, check_datetime, schema)
 from .vuln import VulnerabilityRecord, parse_utc
 
 TOOL = "sbomify"
 MAX_SOURCE_BYTES = 4 * 1024 * 1024
 SBOMIFY_STAGES = ("early_warning", "notification", "intermediate", "final_report", "users_informed")
 ABSENT_AT_SOURCE = ["1", "4", "7a", "41"]          # 1 = the report's kind, 4 system-generated, 7a new in 1.6, 41 the CSIRT's
-# glossary by the filing instant: a filing before the publication of the glossary 1.6 is refused (not mapped for import)
-GLOSSARY_FROM = (("2026-10-21T00:00:00Z", "enisa_srp_glossary_20261112"),)
+# glossary by the filing instant: a filing before the publication of the glossary 1.6 is refused (not mapped for import);
+# from the date of the page 1.7 (27/11/2026) a filing is judged under it
+GLOSSARY_FROM = (("2026-10-21T00:00:00Z", "enisa_srp_glossary_20261112"), ("2026-11-27T00:00:00Z", "enisa_srp_glossary_20261130"))
 DATE_IDS = ("aware_at", "occurred_at", "measure_available_at")
 PEC_IDS = ("pec", "pec_delay_reason")
 NO_OPTION = ("", "None", "No", "Not applicable", "N/A")   # exactly these: no option ticked
@@ -252,8 +253,8 @@ def _check_value(field: str, spec: Dict[str, Any], v: Any, where: str) -> None:
         for one in (v if spec["format"] == "enum-list" else [v]):
             if one not in spec["enum"]:
                 raise ImportRefused(f"{where}: {field}: value {one!r} not in {spec['enum']}")
-    if spec["format"] == "datetime-utc":
-        parse_utc(v)
+    if spec["format"] in _DATETIME_FORMATS:
+        check_datetime(spec, v)
 
 
 def snapshot_items(filing: Dict[str, Any]) -> List[Tuple[str, Any]]:

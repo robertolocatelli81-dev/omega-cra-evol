@@ -73,7 +73,8 @@ def build_notices(work):
         for name, (stage, fields, prev) in NOTICES.items():
             nt = SRPNotice(stream="vulnerability", stage=stage, fields=dict(fields), notice_id=new_id(),
                            generated_utc=NOW.isoformat(timespec="seconds"),
-                           previous_fields=(dict(prev) if prev is not None else None))
+                           previous_fields=(dict(prev) if prev is not None else None),
+                           glossary_version="enisa_srp_glossary_20261112")   # the vectors of 13/11/2026: glossary 1.6, frozen
             lk.bind_notice(nt)
             dr = DryRunDrop(drop).prepare(nt)
             lk.record_notice(nt, dr)

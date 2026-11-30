@@ -19,6 +19,7 @@ import gen_srp_fields                                                           
 SRC = os.path.join(ROOT, "spec", "sources")
 LEGACY = os.path.join(ROOT, "tests", "fixtures", "srp_legacy_060")
 G16, G0929, G0915 = "enisa_srp_glossary_20261112", "enisa_srp_glossary_20260929", "enisa_srp_glossary_20260915"
+G17 = "enisa_srp_glossary_20261130"   # current since 30/11/2026: the srp-notice/2 rules below run under it (same stage cells as G16)
 ROW = re.compile(r"[vi]?\d+[a-z]?\.")
 # every glossary cell text met so far -> (code, condition). A text not listed is not guessed: the derivation fails.
 CELL = {"Required": ("R", None), "Mandatory": ("R", None), "Optional": ("O", None), "N/A": ("-", None),
@@ -75,7 +76,7 @@ class TestDerivation(unittest.TestCase):
         self.assertEqual(derive(_load(G0929), G0929), 40)
         self.assertEqual(derive(_load(G0915), G0915), 39)
         self.assertEqual(len(schema("vulnerability")), 34); self.assertEqual(len(schema("incident")), 30)
-        self.assertEqual(CURRENT_GLOSSARY, G16)
+        self.assertEqual(CURRENT_GLOSSARY, G17)
 
     def test_positive_controls(self):
         with self.assertRaises(AssertionError):                    # the old snapshot against the new tables
@@ -110,7 +111,7 @@ class TestSnapshotAndDocument(unittest.TestCase):
         with open(os.path.join(ROOT, "spec", "SRP_FIELDS.md"), encoding="utf-8") as f:
             doc = f.read()
         self.assertEqual(gen_srp_fields.render(doc), doc)
-        self.assertIn('"glossary_version": "enisa_srp_glossary_20261112"', doc)
+        self.assertIn('"glossary_version": "enisa_srp_glossary_20261130"', doc)
         broken = doc.replace("| v21 | `general_information` | O | R | - |", "| v21 | `general_information` | O | O | - |")
         self.assertNotEqual(broken, doc); self.assertNotEqual(gen_srp_fields.render(broken), broken)   # positive control
 
@@ -124,7 +125,7 @@ class TestRulesV2(unittest.TestCase):
         for (stream, stage), f in MINIMAL.items():
             n = self.build(stream, stage, f)
             self.assertTrue(n.complete(), (stream, stage, n.missing()))
-            self.assertEqual(n.glossary_version, G16); self.assertEqual(n.payload()["glossary_version"], G16)
+            self.assertEqual(n.glossary_version, G17); self.assertEqual(n.payload()["glossary_version"], G17)
 
     def test_every_na_field_present_is_refused_and_absent_is_accepted(self):
         n = 0
@@ -133,7 +134,7 @@ class TestRulesV2(unittest.TestCase):
                 if spec["stages"][stage] != "-":
                     continue
                 value = ["IT"] if spec["format"] in ("list", "enum-list") else (spec["enum"][0] if spec.get("enum") else
-                                                                                ("2026-10-01T00:00:00Z" if spec["format"] == "datetime-utc" else "x"))
+                                                                                ("2026-10-01T00:00:00Z" if spec["format"] in ("datetime-utc", "datetime") else "x"))
                 if spec["format"] == "enum-list":
                     value = [spec["enum"][0]]
                 with self.assertRaisesRegex(ValueError, "not a field of stage", msg=(stream, stage, k)):
@@ -251,7 +252,7 @@ class TestRulesV2(unittest.TestCase):
             lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "p", "1")
             lk.record_vulnerability(VulnerabilityRecord("p", "CVE-2026-0001", True, AW))
             e = lk.record_notice(self.build("vulnerability", "notification", N72_V))
-            self.assertEqual(len(e["data"]["bound_vuln_records"]), 1); self.assertEqual(e["data"]["glossary_version"], G16)
+            self.assertEqual(len(e["data"]["bound_vuln_records"]), 1); self.assertEqual(e["data"]["glossary_version"], G17)
             with self.assertRaisesRegex(ValueError, "differs from the recorded awareness"):
                 lk.record_notice(self.build("vulnerability", "notification", N72_V, previous={**EW_V, "awareness_datetime_utc": "2026-10-31T00:00:00Z"}))
         finally:
@@ -297,7 +298,7 @@ class TestCheckNotice(unittest.TestCase):
             self.assertEqual(_cli("check-notice", p, "--ledger", led)[0], 0)
         with open(n72, encoding="utf-8") as f:
             pay = json.load(f)
-        self.assertEqual(pay["schema"], "cra-srp/2"); self.assertEqual(pay["glossary_version"], G16); self.assertEqual(pay["previous_fields"], EW_V)
+        self.assertEqual(pay["schema"], "cra-srp/2"); self.assertEqual(pay["glossary_version"], G17); self.assertEqual(pay["previous_fields"], EW_V)
         for mutate in (lambda q: q["fields"].update(general_information="other"), lambda q: q.update(glossary_version=G0929),
                        lambda q: q.update(extra=1), lambda q: q.pop("previous_fields"), lambda q: q.update(complete=False),
                        lambda q: q["fields"].update(title="t"), lambda q: q.update(previous_fields=None),

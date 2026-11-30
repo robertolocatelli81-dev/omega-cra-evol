@@ -1,11 +1,12 @@
 # SRP field schema (Art. 14 notifications)
 
-Current glossary: ENISA CRA SRP Glossary, page "Version 1.6. Last update: 21 October 2026", read 2026-11-12
+Current glossary: ENISA CRA SRP Glossary, page "Version 1.7. Last update: 27 November 2026", read 2026-11-30
 (https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp/cra-srp-glossary2; raw page sha256
-`fb24151b894277d03cc3c745b6d5c29c57de72cbfc7e9b1b356f6af4bc2fbc33`), table extracted with `scripts/srp_glossary.py`
-into `spec/sources/enisa_srp_glossary_20261112.json`. A notice built today records
-`"glossary_version": "enisa_srp_glossary_20261112"`. The per-stage codes in the tables at the end are DERIVED from the
-vendored snapshots by `tests/test_srp_glossary_16.py` (the test fails if the module and a snapshot disagree).
+`6ef37c1ce3fb009c8bb7916fee7c22184877b7035ee47c1176b004aced8ee69a`), table extracted with `scripts/srp_glossary.py`
+into `spec/sources/enisa_srp_glossary_20261130.json`. A notice built today records
+`"glossary_version": "enisa_srp_glossary_20261130"`. The per-stage codes in the tables at the end are DERIVED from the
+vendored snapshots by `tests/test_srp_glossary_16.py` and `tests/test_srp_glossary_17.py` (the tests fail if the module
+and a snapshot disagree).
 
 Field names are ours (snake_case) and map 1:1 to the glossary rows. `manufacturer_name` is system-generated in the
 portal; here it is a plain field so the payload is self-contained. The SRP is a web portal
@@ -23,7 +24,17 @@ ENISA's page number is not an identifier: the tables of 10/09/2026 and of 25/09/
 | `enisa_srp_glossary_20260915` | "Version 1.3. Last update: 10 September 2026" (line read on the copy of 20/09/2026, whose table equals this snapshot byte for byte) | 2026-09-15 | 39 | `srp-notice/1` | cra-evidence 0.1.0 – 0.3.3 |
 | `enisa_srp_glossary_20260929` | "Version 1.3. Last update: 25 September 2026" | 2026-09-29 | 40 (+v26a) | `srp-notice/1` | cra-evidence 0.4.0 – 0.6.0 |
 | `enisa_srp_glossary_20261010` | "Version 1.4. Last update: 01 October 2026" | 2026-10-10 | 42 (+40, +41) | history only: no notice was built under it | — |
-| `enisa_srp_glossary_20261112` | "Version 1.6. Last update: 21 October 2026" | 2026-11-12 | 43 (+7a) | `srp-notice/2` | from this change on |
+| `enisa_srp_glossary_20261112` | "Version 1.6. Last update: 21 October 2026" | 2026-11-12 | 43 (+7a) | `srp-notice/2` | omega-cra-evol 0.7.0 – 0.13.3 |
+| `enisa_srp_glossary_20261130` | "Version 1.7. Last update: 27 November 2026" | 2026-11-30 | 43 | `srp-notice/2` | from this change on |
+
+What changed from 20261112 to 20261130 (measured row by row on the two snapshots by `scripts/srp_glossary.py check`;
+same rows, same order, same stage cells, no notes outside the table):
+- Row 13 "Mitigating measure expected shortly": "Expected format" passes from `Select one: "Yes" or "No"` to
+  `Select one: "Yes", "No", "Already exists"`; the meaning gains "or already is" and the guidance "Select "Already
+  exists" in the appropriate case". The field takes the three values (`enum` ['Yes', 'No', 'Already exists']).
+- Rows v26, v26a, i37, i38: the label ends with "(timezone derived from settings)" where v26a, i37 and i38 ended with
+  "(UTC time)" and v26 had no zone. The examples still read "2026-08-24 09:15 UTC" and the "Expected format" is still
+  "Date and time". No row of 20261130 declares a date UTC (v22 never did). See "Dates and time zones" below.
 
 What changed from 20260929 to 20261112 (measured row by row on the two snapshots; every row present in 20260929 is
 still present, in the same order):
@@ -65,19 +76,50 @@ were "Required" in every earlier version, and the glossary spells the conditiona
 information available". A cell text not in this table is not guessed: the derivation test fails on it, and so does
 the drift check (`scripts/srp_glossary.py check`).
 
-## Notice rules `srp-notice/2` (glossary `enisa_srp_glossary_20261112`)
+## Dates and time zones (glossary `enisa_srp_glossary_20261130`)
+
+The portal reads the date fields in "the timezone derived from settings", the reporter's portal settings. ENISA's
+"SRP – AR User Manual" version 1.4 (November 2026, 57 pages, linked from the manual's page "Last updated: 17 November
+2026"; read 30/11/2026), chapter 4, general notes: "To review the Time Zone, access the settings" and "You can toggle on
+the automatic set based on your location and save. This way, the time zone will be automatically detected based on your
+location." The zone is a setting of each user and may follow the user's location; this tool cannot read it. (The manual
+version 1.1 of September, 55 pages, which the SRP page still linked on 30/11/2026, has no "time zone", "timezone" or
+"UTC"; nor have the AR guidance pages on registration, notification submission and interface functions, "Last updated:
+12 September 2026".) So a date field (format `datetime`: v22, v26, v26a, i37, i38) is an instant written in RFC 3339
+with its offset: `YYYY-MM-DDThh:mm:ss`, an optional fraction of seconds, then `Z` or `±hh:mm` (any offset up to
+±23:59), an instant that exists, kept in the payload exactly as written. Anything else is refused: a value without an
+offset, as under every earlier glossary (it would be read in a zone the tool does not know, and the legal clock would
+move by hours), and the other forms Python's `datetime.fromisoformat` takes (no seconds, basic format, week dates,
+`+hhmm`, lower-case `t` or `z`, white space around the value, an offset of 60 minutes), which change from one Python
+version to the next: under `datetime` the answer is the same on every Python. Deadlines (`deadline_utc`) are
+computed on the instant and written in UTC, as before: the 24 h, 72 h and 14-day counts do not depend on a zone. The
+one calendar month of the incident final report (Art. 14(4)(c)) is counted on the UTC calendar from the recorded
+submission; counted on the calendar of the reporter's zone it can end on another day (measured on every hour from 2026
+through 2029 for the offsets +01:00, +02:00 and +03:00: 282 of 105 408 cases, up to 3 days later or 1 day earlier
+than the UTC count). Typing the instant into the portal in the zone of one's settings
+is the human's step of the submission. The field names (`awareness_datetime_utc`, `vulnerability_occurred_datetime_utc`,
+`incident_datetime_utc`) are identifiers and stay as they are. The sbomify import keeps converting a non-UTC offset to
+the same instant in UTC (listed as a normalisation): the instant is the same, and the converted form does not depend on
+a setting. Under `enisa_srp_glossary_20261112` and the earlier glossaries the format stays `datetime-utc`, with the
+reading those glossaries had, frozen with the notices recorded under them: an offset is required, and the forms outside
+RFC 3339 are taken or refused as `datetime.fromisoformat` of the running Python does (a notice that uses one of them can
+be verified on one Python version and refused on another; RFC 3339 values are read alike everywhere).
+
+## Notice rules `srp-notice/2` (glossaries `enisa_srp_glossary_20261112`, `enisa_srp_glossary_20261130`)
 
 ENISA's FAQ (copy of 2026-11-12, sha256 dbe1d7d0…49cf8c): "The fields displayed and their requirements may differ depending on the notification
 type and reporting stage." N/A is read as: the portal does not take the field at that stage, so a payload that
 carries it does not describe what the portal will hold. The glossary of 21/10/2026 predates the platform upgrade of
-04/11/2026, after which ENISA's SRP page says that "the documentation available on this site is currently being updated":
+04/11/2026, after which ENISA's SRP page says that "the documentation available on this site is currently being updated";
+on 30/11/2026 the same page dates an upgrade "to version 1.4" to 17 November 2026 and carries the same sentence, three
+days after the glossary of 27/11/2026:
 the rules follow the published glossary, and the weekly drift check reports the next one. The rules, each a refusal with a reason (the notice is not
 built, `cra notice` exits 1 and writes nothing):
 
 1. **Unknown field.** A key of `fields` or of `previous_fields` that is not a field of the stream under the recorded
    glossary is refused. An old label (e.g. "End of support indicator") or a field of the other stream is unknown.
 2. **Field not at this stage.** A field whose cell is N/A at this stage and that is present in `fields` is refused
-   ("not a field of this stage under enisa_srp_glossary_20261112"). The fields entered at an earlier stage go in
+   ("not a field of this stage under enisa_srp_glossary_20261130"). The fields entered at an earlier stage go in
    `previous_fields`, not in `fields`. N/A fields are never copied forward.
 3. **Condition not met.** v22 (`corrective_available_date`) at the early warning or at 72 h without v17
    (`user_measures`) in `fields` or `previous_fields`; v29 (`pec_delay_reason`) or v30 (`further_information_cdac`) at 72 h
@@ -182,7 +224,11 @@ Where each non-empty pair of a filing's snapshot goes, for a filing at stage S (
 At `intermediate` and `users_informed` every pair goes to `fields` (rule 9). `unmapped` must be empty; the drop file's
 `source` carries `later_stage` and `readings`, so every pair of the source is accounted for, and the source document
 itself is kept. Glossary by instant: a filing whose `filed_at` is before 2026-10-21T00:00:00Z (publication of the
-glossary 1.6) is refused — the earlier glossaries are not mapped for import.
+glossary 1.6) is refused — the earlier glossaries are not mapped for import; from 2026-10-21T00:00:00Z it is judged
+under `enisa_srp_glossary_20261112`, from 2026-11-27T00:00:00Z (the date of the page 1.7) under
+`enisa_srp_glossary_20261130`. The boundary is the day printed on the page, read as 00:00 UTC (the page gives no hour).
+ENISA's SRP page dates a platform upgrade to 17/11/2026, ten days earlier; whether the portal took "Already exists" from
+that day is not known here, so a filing of 17-26/11/2026 that carries it is refused under 1.6, with the reason.
 
 The vulnerability or incident event is recorded once per report before its notices (`awareness` = sbomify's `aware_at`,
 a declaration of the manufacturer; ids from `cve_id`/`euvd_id`; source `sbomify`), so that rule 8 binds every notice.
@@ -228,7 +274,7 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 
 <!-- tables: generated by scripts/gen_srp_fields.py from omega_cra_evol/srp_notice.py; tests/test_srp_glossary_16.py checks them -->
 
-## Tables of `enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October 2026; rules srp-notice/2)
+## Tables of `enisa_srp_glossary_20261130` (Version 1.7. Last update: 27 November 2026; rules srp-notice/2)
 
 ### Common fields (19)
 
@@ -247,7 +293,7 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 | 10 | `product_category` | O | - | - | text (max 255) |
 | 11 | `end_of_support` | O | - | - | enum ['Yes', 'No'] |
 | 12 | `component_name` | O | - | - | text (max 255) |
-| 13 | `mitigating_measure_expected_shortly` | O | - | - | enum ['Yes', 'No'] |
+| 13 | `mitigating_measure_expected_shortly` | O | - | - | enum ['Yes', 'No', 'Already exists'] |
 | 14 | `user_action_reduce_impact` | O | - | - | text (max 4000) |
 | 15 | `sensitivity_justification` | O | O | - | text (max 255) |
 | 16 | `corrective_measures_taken` | O | O | R | text (max 2000) |
@@ -261,12 +307,12 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 | v19 | `cve_id` | O | - | - | text (max 255) |
 | v20 | `euvd_id` | O | - | - | text (max 255) |
 | v21 | `general_information` | O | R | - | text (max 4000) |
-| v22 | `corrective_available_date` | O | O | R | datetime-utc — early_warning: only with `user_measures`; notification: only with `user_measures` |
+| v22 | `corrective_available_date` | O | O | R | datetime — early_warning: only with `user_measures`; notification: only with `user_measures` |
 | v23 | `security_update_details` | O | O | R | text (max 2000) |
 | v24 | `severity_description` | O | O | R | text (max 4000) |
 | v25 | `impact_description` | O | O | R | text (max 4000) |
-| v26 | `awareness_datetime_utc` | R | - | - | datetime-utc |
-| v26a | `vulnerability_occurred_datetime_utc` | O | C | - | datetime-utc |
+| v26 | `awareness_datetime_utc` | R | - | - | datetime |
+| v26a | `vulnerability_occurred_datetime_utc` | O | C | - | datetime |
 | v27 | `malicious_actor` | O | O | A | text (max 100) |
 | v28 | `particular_exceptional_circumstances` | - | O | - | enum-list ['no_other_member_state', 'contrary_to_essential_interests', 'imminent_high_risk'] |
 | v29 | `pec_delay_reason` | - | O | - | enum-list ['no_other_member_state', 'contrary_to_essential_interests', 'imminent_high_risk'] — notification: only with `particular_exceptional_circumstances` |
@@ -282,8 +328,8 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 | i34 | `severity_description` | O | O | R | text (max 4000) |
 | i35 | `impact_description` | O | O | R | text (max 4000) |
 | i36 | `threat_type_root_cause` | O | O | R | text (max 255) |
-| i37 | `awareness_datetime_utc` | R | - | - | datetime-utc |
-| i38 | `incident_datetime_utc` | O | O | - | datetime-utc |
+| i37 | `awareness_datetime_utc` | R | - | - | datetime |
+| i38 | `incident_datetime_utc` | O | O | - | datetime |
 | i39 | `initial_assessment` | O | R | - | text (max 4000) |
 
 ### Common fields (2)
@@ -292,6 +338,8 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 |---|---|---|---|---|---|
 | 40 | `ar_note` | O | O | O | text (no maximum in the glossary) |
 | 41 | `csirt_note` | O | O | O | text (no maximum in the glossary) — entered by the CSIRT: refused in a notice |
+
+`enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October 2026; rules srp-notice/2) is `enisa_srp_glossary_20261130` with row 13 `mitigating_measure_expected_shortly` enum ['Yes', 'No'] and the date fields (v22, v26, v26a, i37, i38) in format datetime-utc.
 
 ## Tables of `enisa_srp_glossary_20260929` (Version 1.3. Last update: 25 September 2026; rules srp-notice/1)
 

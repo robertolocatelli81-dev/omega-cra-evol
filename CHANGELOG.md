@@ -1,5 +1,31 @@
 # Changelog
 
+## Unreleased — ENISA SRP glossary "Version 1.7" (27/11/2026)
+
+- **The glossary of 27/11/2026, measured on 30/11/2026.** The weekly drift check went red on 30/11/2026: 8 differences
+  from the snapshot of 12/11/2026. Page fetched 2026-11-30T20:02:42Z (sha256 6ef37c1c…8ee69a), extracted with
+  `scripts/srp_glossary.py` into `spec/sources/enisa_srp_glossary_20261130.json` (49 rows, 43 numbered fields, same rows
+  and stage cells as 1.6) and vendored in `tests/fixtures/enisa/`. A new notice records
+  `"glossary_version": "enisa_srp_glossary_20261130"`; notices recorded under 1.6 are still checked under 1.6.
+- **Row 13 takes "Already exists".** `mitigating_measure_expected_shortly` accepts "Yes", "No" and "Already exists"
+  ("Select one: "Yes", "No", "Already exists""); under 1.6 "Already exists" is refused, as before.
+- **Dates are no longer declared UTC.** v26, v26a, i37 and i38 read "(timezone derived from settings)", the reporter's
+  portal settings (a setting of each user, which may follow the user's location: AR User Manual 1.4), which this tool
+  cannot read. Their format is `datetime` under 1.7: an instant in RFC 3339 with its offset (`Z` or `±hh:mm`), kept as
+  written; a value without an offset is refused, as before; deadlines are computed in UTC, as before
+  (`spec/SRP_FIELDS.md`, "Dates and time zones"). Field names keep `_utc`: they are identifiers.
+- **`datetime` is closed.** Under 1.7 a date outside RFC 3339 is refused (`20261101T090000Z`, `+0100`, `+01:60`, no
+  seconds, white space around it, a lower-case `z`): before, such a value was read by `datetime.fromisoformat` of the
+  running Python, so a notice built on Python 3.13 could be refused by the check on 3.9 (measured, 4 of 12 forms), and
+  `+01:60` was read as +02:00. The glossaries up to 1.6 keep their reading (frozen with their notices). `parse_utc`
+  reads a fraction of seconds alike on every Python (`.5` was refused on Python 3.9) and refuses, instead of raising
+  `OverflowError`, an instant that falls before year 1 in UTC (`0001-01-01T00:00:00+01:00`).
+- **sbomify import:** a filing from 2026-11-27T00:00:00Z on is judged under 1.7, before it under 1.6 (the day printed
+  on the page; ENISA dates the platform upgrade to 17/11/2026, and what the portal took in between is not known here).
+- **Tests:** `tests/test_srp_glossary_17.py` (14 tests; 9 fail on the code before this change, 11 on Python 3.9, measured) derives from
+  the snapshot the stage cells, the enum values and the date format; the drift check is 0 on the page of 30/11/2026 and
+  1, in 8 places, against the snapshot of 12/11/2026. The extractor test reproduces both vendored pages byte for byte.
+
 ## 0.13.3 — 2026-11-28 — a secret that comes in never goes out
 
 0.13.2 was tagged (a6fdc14) but not released: its changelog miscounted the tests that fail on 0.13.1; 0.13.3 has the

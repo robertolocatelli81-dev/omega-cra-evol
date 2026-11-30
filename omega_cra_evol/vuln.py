@@ -46,10 +46,15 @@ def parse_utc(ts: str) -> datetime:
     if t.endswith("Z") or t.endswith("z"):
         t = t[:-1] + "+00:00"
     t = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", t)   # +0000 → +00:00 (Python < 3.11)
+    # a fraction of seconds as 6 digits, cut not rounded: Python 3.9 takes 3 or 6 digits only, 3.11+ cuts after 6
+    t = re.sub(r"(:\d{2}\.)(\d{1,6})\d*(?=[+-]|$)", lambda m: m.group(1) + m.group(2).ljust(6, "0"), t)
     d = datetime.fromisoformat(t)
     if d.tzinfo is None:
         raise ValueError(f"{ts!r}: timezone required (use Z or +hh:mm); a naive local time is not a legal instant")
-    return d.astimezone(timezone.utc)
+    try:
+        return d.astimezone(timezone.utc)
+    except OverflowError:   # 0001-01-01T00:00:00+01:00: the instant in UTC is before year 1
+        raise ValueError(f"{ts!r}: no UTC instant between years 1 and 9999") from None
 
 
 def add_months(d: datetime, months: int) -> datetime:

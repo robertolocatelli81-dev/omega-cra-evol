@@ -227,3 +227,28 @@ What this tool is NOT (and says so in every pack): a conformity assessment, CE m
 an objective time anchor (unless an RFC 3161 / OpenTimestamps token is attached), legal advice. Numbers such as "24 h"
 are the law's; whether a given vulnerability is "actively exploited" is the manufacturer's determination — KEV/EUVD
 membership is a signal this tool surfaces, not the determination.
+
+Re-check of 30/11/2026 (what changed: the glossary, row 13 and the zone of four date fields; nothing in the obligations).
+The weekly drift check went red on 30/11/2026.
+- CRA SRP Glossary page "Version 1.7. Last update: 27 November 2026", fetched 2026-11-30T20:02:42Z (HTTP 200, 66 202
+  bytes, sha256 6ef37c1ce3fb009c8bb7916fee7c22184877b7035ee47c1176b004aced8ee69a), extracted with `scripts/srp_glossary.py`
+  (positive control: on the page of 12/11/2026 it reproduces `spec/sources/enisa_srp_glossary_20261112.json` byte for
+  byte) into `spec/sources/enisa_srp_glossary_20261130.json`: 49 rows, 43 numbered fields, same rows and stage cells as
+  1.6. Row 13 takes "Already exists"; v26, v26a, i37 and i38 read "(timezone derived from settings)" where three of them
+  read "(UTC time)". Field by field, and how dates are treated, in `spec/SRP_FIELDS.md`.
+- ENISA SRP page (fetched 2026-11-30T20:04:35Z; it now redirects to
+  `…/vulnerability-services/eu-incident-response-and-cyber-crisis-management/single-reporting-platform-srp`): "On 17
+  November 2026, the CRA SRP was upgraded to version 1.4. The documentation available on this site is currently being
+  updated to reflect the changes." ENISA SRP FAQ: "Updated: 17 November 2026"; no time zone, "timezone" or "UTC" in it,
+  nor in the AR guidance pages on registration, notification submission and interface functions ("Last updated: 12
+  September 2026"), nor in the "SRP – AR User Manual" version 1.1 (55 pages) that the SRP page still links. The manual's
+  own page ("Last updated: 17 November 2026") links version 1.4 (November 2026, 57 pages, sha256
+  dcea4379167245b8dadf250e4e8ffdd9b41b4c5822538ddc0f0325d97fc3c5d6, fetched 2026-11-30T23:31:48Z), which names the
+  setting, chapter 4: "To review the Time Zone, access the settings" and "You can toggle on the automatic set based on
+  your location and save. This way, the time zone will be automatically detected based on your location."
+- ENISA Legal Notice (https://www.enisa.europa.eu/about-enisa/legal-notice, fetched 2026-11-30T20:03:45Z, sha256
+  7875f624fe36531f4097c4009b39d76fdf1a51567434c99e193b6cb5b60e7d1d), §1.2: "Reproduction of ENISA material published on
+  this website is authorized, provided the source is acknowledged, unless it is stated otherwise." The glossary page
+  states nothing otherwise; the vendored page and snapshot are acknowledged in `THIRD_PARTY_NOTICES.md`. (ENISA's pages
+  carry a per-fetch nonce: the hash of a page names our fetch and can be recomputed only on a vendored copy.)
+- Not re-read on 30/11/2026: the Regulation and the Commission acts (last read 17-18/11/2026).

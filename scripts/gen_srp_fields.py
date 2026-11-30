@@ -47,6 +47,10 @@ def tables() -> str:
         parts.append(f"## Tables of `{v}` ({g['page']}; rules {g['rules']})")
         for scope, t in g["groups"]:
             parts.append(f"### {TITLES[scope]} ({len(t)})\n\n{_table(t)}")
+        if v == CURRENT_GLOSSARY:
+            parts.append("`enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October 2026; rules srp-notice/2) is "
+                         "`enisa_srp_glossary_20261130` with row 13 `mitigating_measure_expected_shortly` enum ['Yes', 'No'] "
+                         "and the date fields (v22, v26, v26a, i37, i38) in format datetime-utc.")
     parts.append("`enisa_srp_glossary_20260915` is `enisa_srp_glossary_20260929` without row v26a "
                  "(`vulnerability_occurred_datetime_utc`).")
     return "\n\n".join(parts)

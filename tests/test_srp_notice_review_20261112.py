@@ -233,7 +233,7 @@ class TestCli(_Tmp, unittest.TestCase):
         self.assertEqual(rc, 2, err); self.assertFalse(os.path.exists(os.path.join(self.d, "drop")))
         rc, out, err = self.cli("schema", "--stream", "vulnerability", "--glossary", G0929)    # reading an old glossary stays
         self.assertEqual(rc, 0); self.assertEqual(json.loads(out)["glossary_version"], G0929)
-        self.assertEqual(CURRENT_GLOSSARY, "enisa_srp_glossary_20261112")
+        self.assertEqual(CURRENT_GLOSSARY, "enisa_srp_glossary_20261130")
 
     def test_a_refused_binding_writes_no_drop_file(self):
         led = os.path.join(self.d, "l.jsonl"); drop = os.path.join(self.d, "drop")

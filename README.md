@@ -145,8 +145,9 @@ commit, fresh virtual environments, every job of `.github/workflows/ci.yml` run 
   final report, users informed): every filing imports, and each of the 9 notices is attested (v0.2) and verifies with
   its drop file and ledger.
 - The differential oracle: 186 intact and tampered cases, Python, JavaScript, Go and Rust verifiers, 0 divergences.
-- The notice schema follows ENISA's SRP glossary "Version 1.6" of 21/10/2026: 49 table rows, 43 numbered fields, in
-  `spec/sources/enisa_srp_glossary_20261112.json`.
+- The notice schema follows ENISA's SRP glossary "Version 1.7" of 27/11/2026: 49 table rows, 43 numbered fields, in
+  `spec/sources/enisa_srp_glossary_20261130.json`; a notice recorded under "Version 1.6" of 21/10/2026 is checked
+  under it.
 
 Measured on 18/11/2026 on the code of 0.13.0 before its release with documents published on GitHub:
 

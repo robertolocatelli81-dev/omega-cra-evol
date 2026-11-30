@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """scripts/srp_glossary.py: the extractor reproduces the vendored snapshot from the saved page byte for byte, and the drift
 check exits 0 on the same glossary, 1 with a readable diff on any change, 2 when there is no glossary to read. The saved
-page is ENISA's CRA SRP Glossary of 21/10/2026 as fetched on 12/11/2026 (tests/fixtures/enisa/, reproduction authorised
-with acknowledgement of the source)."""
+pages are ENISA's CRA SRP Glossary of 21/10/2026 as fetched on 12/11/2026 and of 27/11/2026 as fetched on 30/11/2026
+(tests/fixtures/enisa/, reproduction authorised with acknowledgement of the source)."""
 import hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,24 +10,28 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import srp_glossary                                                                 # noqa: E402
 
 SRC = os.path.join(ROOT, "spec", "sources")
-HTML = os.path.join(ROOT, "tests", "fixtures", "enisa", "enisa_srp_glossary_20261112.html")
-G16 = "enisa_srp_glossary_20261112"
+HTML = os.path.join(ROOT, "tests", "fixtures", "enisa", "enisa_srp_glossary_20261130.html")   # the current page (1.7)
+GCUR = "enisa_srp_glossary_20261130"
 
 
 class TestExtractor(unittest.TestCase):
     def test_extractor_reproduces_the_vendored_snapshot_byte_for_byte(self):
-        with open(HTML, "rb") as f:
-            raw = f.read()
-        self.assertEqual(hashlib.sha256(raw).hexdigest(), "fb24151b894277d03cc3c745b6d5c29c57de72cbfc7e9b1b356f6af4bc2fbc33")
-        with open(os.path.join(SRC, G16 + ".json"), encoding="utf-8") as f:
-            self.assertEqual(srp_glossary.serialise(srp_glossary.extract(raw.decode("utf-8"))), f.read())
-        self.assertEqual(srp_glossary.page_version(raw.decode("utf-8")), "Version 1.6. Last update: 21 October 2026")
+        for name, sha, version in (
+                ("enisa_srp_glossary_20261112", "fb24151b894277d03cc3c745b6d5c29c57de72cbfc7e9b1b356f6af4bc2fbc33", "Version 1.6. Last update: 21 October 2026"),
+                (GCUR, "6ef37c1ce3fb009c8bb7916fee7c22184877b7035ee47c1176b004aced8ee69a", "Version 1.7. Last update: 27 November 2026")):
+            with open(os.path.join(ROOT, "tests", "fixtures", "enisa", name + ".html"), "rb") as f:
+                raw = f.read()
+            self.assertEqual(hashlib.sha256(raw).hexdigest(), sha)
+            with open(os.path.join(SRC, name + ".json"), encoding="utf-8") as f:
+                self.assertEqual(srp_glossary.serialise(srp_glossary.extract(raw.decode("utf-8"))), f.read())
+            self.assertEqual(srp_glossary.page_version(raw.decode("utf-8")), version)
+            self.assertEqual(srp_glossary.page_notes(raw.decode("utf-8")), srp_glossary.PAGE[name + ".json"][1])
 
 
 class TestDriftCheck(unittest.TestCase):
     def run_check(self, html):
         out = io.StringIO()
-        rc = srp_glossary.check(html, os.path.join(SRC, G16 + ".json"), out=out)
+        rc = srp_glossary.check(html, os.path.join(SRC, GCUR + ".json"), out=out)
         return rc, out.getvalue()
 
     def setUp(self):
@@ -35,7 +39,7 @@ class TestDriftCheck(unittest.TestCase):
             self.html = f.read()
 
     def test_equal_is_0_and_any_change_is_1_with_a_readable_diff(self):
-        self.assertEqual(srp_glossary.newest_snapshot(), os.path.join(SRC, G16 + ".json"))
+        self.assertEqual(srp_glossary.newest_snapshot(), os.path.join(SRC, GCUR + ".json"))
         rc, out = self.run_check(self.html); self.assertEqual(rc, 0, out); self.assertIn("identical: 49 rows, 43 numbered fields", out)
         cases = [("Optional upon PEC activation", "Required", "row v29. [72h]: 'Optional upon PEC activation' -> 'Required'"),
                  ("<strong>AR Note</strong>", "<strong>AR Notes</strong>", "row 40. [Field]: 'AR Note' -> 'AR Notes'"),

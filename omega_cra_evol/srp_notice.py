@@ -2,11 +2,12 @@
 """Art. 14 notifications aligned with the ENISA Single Reporting Platform (SRP) data model.
 
 Source of the field inventory: ENISA, "CRA SRP Glossary" (enisa.europa.eu/topics/product-security/
-single-reporting-platform-srp/cra-srp-glossary2). Current: page "Version 1.6. Last update: 21 October 2026", read
-12/11/2026, 43 numbered fields — 21 common, 13 for an actively exploited vulnerability (AEV), 9 for a severe incident —
+single-reporting-platform-srp/cra-srp-glossary2). Current: page "Version 1.7. Last update: 27 November 2026", read
+30/11/2026, 43 numbered fields — 21 common, 13 for an actively exploited vulnerability (AEV), 9 for a severe incident —
 each with its stage (EW = early warning 24 h, N72 = notification 72 h, FR = final report) and its cell (required,
 optional, required-if-available, copied from the previous step, N/A, optional under a condition). The earlier glossaries
-(snapshots of 15/09/2026 and 29/09/2026) stay available with the rules they had (`srp-notice/1`): a notice records the
+(snapshots of 15/09/2026 and 29/09/2026) stay available with the rules they had (`srp-notice/1`), and so does the page
+"Version 1.6" (snapshot of 12/11/2026, `srp-notice/2`): a notice records the
 glossary it was built under (`glossary_version`) and is checked under that one. Rules: spec/SRP_FIELDS.md.
 
 What this module does: builds a stage payload in the SRP vocabulary, refuses what the recorded glossary does not
@@ -36,6 +37,7 @@ from typing import Any, Dict, List, Optional
 
 from .canonical import sha3_hex
 from .outputs import OutputNotWritten, write_file
+from .signing import is_instant
 from .vuln import parse_utc, EARLY_WARNING_HOURS, NOTIFICATION_HOURS, FINAL_REPORT_DAYS_AFTER_FIX, CLOCK_SKEW
 
 STAGES = ("early_warning", "notification", "final_report")   # the glossary's three columns
@@ -168,6 +170,31 @@ _TRAILING_20261112: Dict[str, Dict[str, Any]] = {   # second "Common fields" sec
     "csirt_note": _f("41", "OOO", "text", entered_by="CSIRT"),
 }
 
+# ── glossary 20261130 (page "Version 1.7. Last update: 27 November 2026"), rules srp-notice/2: the tables of 20261112
+# with two changes, measured on the two snapshots: row 13 takes "Already exists" ("Select one: "Yes", "No", "Already
+# exists""), and no date field is declared UTC any more (v26, v26a, i37, i38: "(timezone derived from settings)", the
+# zone of the reporter's portal settings). Format "datetime" = an instant written in RFC 3339 with its offset (Z or
+# ±hh:mm), kept as written (check_datetime); a value without an offset is refused (it would be read in a zone this tool
+# cannot know); deadlines in UTC.
+def _dt(spec: Dict[str, Any]) -> Dict[str, Any]:
+    return {**spec, "format": "datetime"} if spec["format"] == "datetime-utc" else spec
+
+
+_COMMON_20261130 = {**_COMMON_20261112, "mitigating_measure_expected_shortly": _f("13", "O--", "enum", enum=["Yes", "No", "Already exists"])}
+_VULN_20261130 = {k: _dt(v) for k, v in _VULN_20261112.items()}
+_INCIDENT_20261130 = {k: _dt(v) for k, v in _INCIDENT_20261112.items()}
+_TRAILING_20261130 = _TRAILING_20261112
+_DATETIME_FORMATS = ("datetime-utc", "datetime")   # both parsed by parse_utc: an offset is required, any offset is accepted
+
+
+def check_datetime(spec: Dict[str, Any], v: str) -> None:
+    """A date value under its glossary. `datetime` (20261130 on) is closed: RFC 3339 with its offset
+    (YYYY-MM-DDThh:mm:ss[.f]Z or ±hh:mm), an instant that exists - the same answer on every Python, nothing around it.
+    `datetime-utc` (the earlier glossaries, frozen with the notices recorded under them): what parse_utc takes."""
+    if spec["format"] == "datetime" and not is_instant(v):
+        raise ValueError(f"{v!r}: not RFC 3339 with an offset (YYYY-MM-DDThh:mm:ss[.f] then Z or ±hh:mm), or not an existing instant")
+    parse_utc(v)
+
 _COMMON_20260915 = _COMMON_20260929
 _VULN_20260915 = {k: v for k, v in _VULN_20260929.items() if k != "vulnerability_occurred_datetime_utc"}   # v26a came on 25/09
 _INCIDENT_20260915 = _INCIDENT_20260929
@@ -180,6 +207,9 @@ _SOURCE_20260929 = ("ENISA CRA SRP Glossary (40 fields; page dated 25 September 
 _SOURCE_20261112 = ("ENISA CRA SRP Glossary (43 fields; page \"Version 1.6. Last update: 21 October 2026\"), read 2026-11-12 — "
                     "snapshot vendored in spec/sources/enisa_srp_glossary_20261112.json; per-stage codes derived from it by "
                     "tests/test_srp_glossary_16.py")
+_SOURCE_20261130 = ("ENISA CRA SRP Glossary (43 fields; page \"Version 1.7. Last update: 27 November 2026\"), read 2026-11-30 — "
+                    "snapshot vendored in spec/sources/enisa_srp_glossary_20261130.json; per-stage codes derived from it by "
+                    "tests/test_srp_glossary_17.py")
 
 # glossary_version -> tables, rules and the source line. Order of "groups" = order of the rows in the glossary table.
 GLOSSARIES: Dict[str, Dict[str, Any]] = {
@@ -189,16 +219,18 @@ GLOSSARIES: Dict[str, Dict[str, Any]] = {
                                     "groups": [("Both", _COMMON_20260929), ("AEV", _VULN_20260929), ("SI", _INCIDENT_20260929)]},
     "enisa_srp_glossary_20261112": {"rules": "srp-notice/2", "source": _SOURCE_20261112, "page": "Version 1.6. Last update: 21 October 2026",
                                     "groups": [("Both", _COMMON_20261112), ("AEV", _VULN_20261112), ("SI", _INCIDENT_20261112), ("Both", _TRAILING_20261112)]},
+    "enisa_srp_glossary_20261130": {"rules": "srp-notice/2", "source": _SOURCE_20261130, "page": "Version 1.7. Last update: 27 November 2026",
+                                    "groups": [("Both", _COMMON_20261130), ("AEV", _VULN_20261130), ("SI", _INCIDENT_20261130), ("Both", _TRAILING_20261130)]},
 }
-CURRENT_GLOSSARY = "enisa_srp_glossary_20261112"
+CURRENT_GLOSSARY = "enisa_srp_glossary_20261130"
 # the exact glossary_source strings of the drop files written before glossary_version existed (schema cra-srp/1)
 LEGACY_SOURCES = {_SOURCE_20260915_SHORT: "enisa_srp_glossary_20260915", _SOURCE_20260915: "enisa_srp_glossary_20260915",
                   _SOURCE_20260929: "enisa_srp_glossary_20260929"}
 
 # the current tables under their historical names (common = rows 1-18 + 7a + 40/41)
-COMMON_FIELDS: Dict[str, Dict[str, Any]] = {**_COMMON_20261112, **_TRAILING_20261112}
-VULN_FIELDS = _VULN_20261112
-INCIDENT_FIELDS = _INCIDENT_20261112
+COMMON_FIELDS: Dict[str, Dict[str, Any]] = {**_COMMON_20261130, **_TRAILING_20261130}
+VULN_FIELDS = _VULN_20261130
+INCIDENT_FIELDS = _INCIDENT_20261130
 
 PEC_OPTIONS = {   # Art. 16(2) third subparagraph, as listed in the glossary rows v28/v29 (checkbox options)
     "no_other_member_state": "actively exploited, and according to the information available in no other Member State than the one of the coordinating CSIRT",
@@ -207,7 +239,7 @@ PEC_OPTIONS = {   # Art. 16(2) third subparagraph, as listed in the glossary row
 }
 STAGE_CODES = {"R": "required at this stage", "O": "optional", "A": "required if such information is available",
                "C": "carried forward from the previous stage (copied by default, may be updated)", "-": "not at this stage"}
-SRP_GLOSSARY_SOURCE = _SOURCE_20261112
+SRP_GLOSSARY_SOURCE = _SOURCE_20261130
 
 
 def glossary(version: str = CURRENT_GLOSSARY) -> Dict[str, Any]:
@@ -323,12 +355,12 @@ class SRPNotice:
                 for one in vals:
                     if str(one) not in spec["enum"]:
                         raise ValueError(f"{k}: value {one!r} not in {spec['enum']}")
-            if spec["format"] == "datetime-utc" and _present(v):
-                parse_utc(str(v))
+            if spec["format"] in _DATETIME_FORMATS and _present(v):
+                check_datetime(spec, str(v))
         if v2:
             for k, v in (self.previous_fields or {}).items():
-                if sch[k]["format"] == "datetime-utc" and _present(v):
-                    parse_utc(v)
+                if sch[k]["format"] in _DATETIME_FORMATS and _present(v):
+                    check_datetime(sch[k], v)
 
     def case_value(self, k: str) -> Any:
         """A value of the case: from this payload, else from the previous stage's payload (rule 7/8 of srp-notice/2:
@@ -361,7 +393,7 @@ class SRPNotice:
         """None = undetermined (never invented): the incident final report runs one calendar month from the
         SUBMISSION of the incident notification (Art. 14(4)(c)) — that instant lives in the vulnerability record
         (`notification_sent_utc`), not in this payload. At 72 h the awareness instant comes from previous_fields when
-        this payload does not carry it (glossary 20261112: it is an early-warning field only)."""
+        this payload does not carry it (glossaries 20261112 and 20261130: it is an early-warning field only)."""
         if self.stage in RULE9_STAGES:
             return None                # rule 9
         aw0 = self.case_value("awareness_datetime_utc")
