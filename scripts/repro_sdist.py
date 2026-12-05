@@ -37,9 +37,20 @@ def rewrite(path: str, epoch: int) -> None:
         after = {m.name: hashlib.sha256(chk.extractfile(m).read()).hexdigest() for m in chk.getmembers() if m.isfile()}
     if after != before:
         raise RuntimeError("the rewritten sdist does not hold the same files")
-    with open(path + ".tmp", "wb") as f:
-        f.write(out.getvalue())
-    os.replace(path + ".tmp", path)
+    # a new name opened with "x": a link planted at a fixed name is refused, never followed (class C25, 05/12/2026)
+    tmp = f"{path}.{os.getpid()}.{os.urandom(4).hex()}.tmp"
+    try:
+        with open(tmp, "xb") as f:
+            f.write(out.getvalue())
+        os.replace(tmp, path)
+    except FileExistsError:
+        raise   # the name was not ours: it stays where it is
+    except BaseException:
+        try:
+            os.unlink(tmp)
+        except FileNotFoundError:
+            pass
+        raise
 
 
 def main() -> int:
