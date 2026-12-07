@@ -212,7 +212,7 @@ def _append_core(p, d, drop, put):
     e["self_hash"] = entry_hash(e)
     if "self_hash" in drop:
         del e["self_hash"]
-    with open(lp, "a", encoding="utf-8") as f:
+    with open(lp, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
     return last["idx"] + 1
 

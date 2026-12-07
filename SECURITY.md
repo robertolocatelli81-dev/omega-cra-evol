@@ -1,7 +1,7 @@
 # Security policy
 
 Report a vulnerability in this repository privately — through GitHub's "Report a vulnerability" (Security tab →
-Advisories), or to the author (roberto.locatelli.81@gmail.com) — with the
+Advisories) — with the
 commit hash and a reproducer. This is non-commercial open source maintained by one person: reports are answered
 and fixed as soon as possible, with no SLA or fixed deadline; fixed versions are tagged and listed in CHANGELOG.md
 with the reporter's credit if wanted. This project keeps its own SBOM and vulnerability-handling evidence with itself — the same

@@ -101,7 +101,7 @@ ledger.Ledger: class()
 ledger.Ledger.__init__(self, path: str, tip_key: Optional[object]=None, allow_unlocked: bool=False)
 ledger.Ledger.append(self, data: Dict[str, Any], ts: Optional[str]=None) -> Dict[str, Any]
 ledger.Ledger.entries(self, f: Optional[BinaryIO]=None) -> Iterator[Dict[str, Any]]
-ledger.Ledger.verify(self, entries: Optional[List[Dict[str, Any]]]=None) -> Dict[str, Any]
+ledger.Ledger.verify(self, entries: Optional[List[Dict[str, Any]]]=None, closed: bool=True) -> Dict[str, Any]
 ledger.MAX_DOC_BYTES: const
 ledger.MAX_LINE_BYTES: const
 ledger.NotRegularFile: class(UnreadableFile)

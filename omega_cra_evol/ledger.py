@@ -50,6 +50,15 @@ def _core_problem(e: Dict[str, Any]) -> str:
     return "; ".join(([f"missing_field:{','.join(missing)}"] if missing else []) + ([f"bad_type:{','.join(wrong)}"] if wrong else []))
 
 
+def _unknown_problem(e: Dict[str, Any]) -> str:
+    """"" when every top-level key of the entry is a core field; else `unknown_field:<keys>` (code-point order, joined by
+    ","). The entry is a closed object (verifiers/README.md, "Core fields"): cryptovalid's optional attestation fields
+    (`signature`, `signer`, `tsa_token`, `signature_pq`, `signer_pq`) are not part of this profile, whose hash covers
+    every key but `self_hash`. The pack verifier names the same keys in its `ledger-schema` layer."""
+    unknown = sorted(k for k in e if k not in _CORE_FIELDS)
+    return f"unknown_field:{','.join(unknown)}" if unknown else ""
+
+
 def _now_ts() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -274,7 +283,7 @@ def _tail_state(f, start: Optional[Dict[str, Any]] = None) -> Tuple[int, str, st
             raise ValueError(f"ledger line {lineno} unparsable ({type(e).__name__}): chain not continuable — verify, repair, record the incident")
         if not isinstance(e, dict) or not isinstance(e.get("self_hash"), str) or len(e["self_hash"]) != 64:
             raise ValueError(f"ledger line {lineno} is not a chained entry")
-        why = _core_problem(e)   # 0.14.0: an entry the verifiers refuse is never continued from
+        why = "; ".join(w for w in (_core_problem(e), _unknown_problem(e)) if w)   # 0.14.0: an entry the verifiers refuse is never continued from
         if why:
             raise ValueError(f"ledger line {lineno}: {why}: chain not continuable — verify, repair, record the incident")
         n += 1
@@ -478,11 +487,14 @@ class Ledger:
                 continue
             yield parse_line(content.decode("utf-8"))   # NaN/Infinity are not JSON: fail; invalid UTF-8: fail
 
-    def verify(self, entries: Optional[List[Dict[str, Any]]] = None) -> Dict[str, Any]:
+    def verify(self, entries: Optional[List[Dict[str, Any]]] = None, closed: bool = True) -> Dict[str, Any]:
         """Snapshot verification: every self_hash recomputes, every prev_hash links, idx contiguous, non-empty.
         Does NOT see a truncated tail (a shorter prefix is a valid chain): use the signed tip / cryptovalid.
         `entries`: an already-read list (the verifier reads the file ONCE and verifies that snapshot); a list is
-        appended to only while the file is being read here, so a caller can pass `[]` to collect what was parsed."""
+        appended to only while the file is being read here, so a caller can pass `[]` to collect what was parsed.
+        `closed` (0.14.0): an entry with a top-level key that is not a core field breaks the chain here, named
+        `entry <n>: unknown_field:<keys>` after its core reason; the pack verifier passes False and names the same
+        keys in its own `ledger-schema` layer (`entry_unknown_member`), as the JS, Go and Rust verifiers do."""
         failures: List[str] = []
         prev, n = GENESIS, 0
         try:
@@ -493,6 +505,8 @@ class Ledger:
                 why = _core_problem(e)   # 0.14.0: first among the entry's failures, as in the JS, Go and Rust verifiers
                 if why:
                     failures.append(f"entry {n}: {why}")
+                if closed and _unknown_problem(e):
+                    failures.append(f"entry {n}: {_unknown_problem(e)}")
                 if type(e.get("idx")) is not int or e.get("idx") != n:   # `true` == 1 in Python: refuse the type, not just the value
                     failures.append(f"entry {n}: idx {e.get('idx')!r} not sequential")
                 if e.get("prev_hash") != prev:

@@ -267,7 +267,8 @@ Every subcommand has `--help`. `cra verify` gives one authenticity verdict (`tru
 ## Contact, citation
 
 - **Questions, interoperability reports, divergences found by your own verifier**: open a thread in this repository's
-  [Discussions](https://github.com/robertolocatelli81-dev/omega-cra-evol/discussions) or an issue; e-mail: roberto.locatelli.81@gmail.com.
+  [Discussions](https://github.com/robertolocatelli81-dev/omega-cra-evol/discussions) or an issue.
+- **Security reports**: privately, through GitHub's "Report a vulnerability" on this repository (see `SECURITY.md`).
 - **Citation**: concept DOI [10.5281/zenodo.24172960](https://doi.org/10.5281/zenodo.24172960) (resolves to the latest version; DOI of 0.13.1: [10.5281/zenodo.24393700](https://doi.org/10.5281/zenodo.24393700)); `CITATION.cff` in this repository.
 - Author: Roberto Locatelli, 2026. Public interventions by his AI agent (Noûs) are signed as such.
 

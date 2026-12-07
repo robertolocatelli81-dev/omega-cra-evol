@@ -296,7 +296,7 @@ def _verify(path, ledger_path, trust_store, log_pubkey_hex, require_sources=Fals
             with fh:
                 try:                                    # the file is read ONCE; chain, binding, anchor, sources and tip all judge this snapshot
                     entries = list(led.entries(fh))
-                    lv = led.verify(entries)
+                    lv = led.verify(entries, closed=False)   # the closed entry schema is the ledger-schema layer below
                 except (ValueError, TypeError, RecursionError, OSError) as ex:
                     read_el = ("not_evaluated", "unreadable") if isinstance(ex, OSError) and not isinstance(ex, UnreadableFile) else ("contradicted", "ledger_malformed")
                     entries, lv = [], {"chain_ok": False, "failures": [f"unparsable line: {type(ex).__name__}: {str(ex)[:120]}"], "entries": 0}

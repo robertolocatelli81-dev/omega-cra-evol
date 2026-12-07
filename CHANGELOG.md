@@ -15,15 +15,25 @@
 - **Measured before the change** (0.13.3, 6e935f8, 07/12/2026): an entry appended after the anchor without `ts`, without
   `data`, without both, with `data` a list, null, a string or a boolean, or with `ts` a number, null, a boolean, an
   object or a list, its `self_hash` recomputed, verified `anchored` (exit 0) in the four verifiers and in the Python
-  CLI: 12 of the 17 `core_*` cases of `verifiers/differential.py`. A pack whose ledger has such an entry now fails.
+  CLI: 12 of the 18 `core_*` cases of `verifiers/differential.py`. A pack whose ledger has such an entry now fails.
+- **The entry is closed on every path.** The pack verifiers have named a top-level key outside `ENTRY_KEYS` since
+  2026-10-10 (`entry_unknown_member`, `ledger-schema` layer). Measured on 07/12/2026 on 1509154 and on 0.13.3: the library
+  did not — `Ledger.verify`, and so `cra check-notice` and `cra verify-attestation --ledger`, said `chain_ok` for an
+  entry with a key `x`, `tsa_token` or `signature`/`signer` (hash recomputed), and `Ledger.append` continued after it.
+  Now `Ledger.verify` breaks the chain with `entry <n>: unknown_field:<keys>` (after the entry's core reason) and the
+  writer refuses to continue. The optional attestation fields of cryptovalid's §2 (`signature`, `signer`, `tsa_token`,
+  `signature_pq`, `signer_pq`) are not part of this profile: here `self_hash` covers every key but itself, so they are
+  refused like any other key (cryptovalid §3 leaves them out of the hash). `verifiers/README.md` says so. API:
+  `Ledger.verify` takes a new optional parameter `closed` (default True; the pack verifier passes False and names
+  the keys in its `ledger-schema` layer); `tests/data/api_surface.txt` regenerated.
 - **The writer.** `Ledger.append` refuses a `data` that is not an object and a `ts` that is not a string (ValueError,
   nothing written; until 0.13.3 `append([1])` wrote an entry the rule refuses), and does not continue a ledger with
   an entry that breaks the rule. The append state file is now version 2: a state written by 0.13.x, which did not
   check these fields, means one full read of the ledger instead of being trusted.
-- **Tests.** `tests/test_core_fields_20261207.py` (16 tests: every non-empty subset of the five fields removed at
+- **Tests.** `tests/test_core_fields_20261207.py` (17 tests: every non-empty subset of the five fields removed at
   every position of chains of one and three entries, LF and CRLF, 248 ledgers; every wrong JSON type of `ts` and
   `data`; null; `idx` a boolean; duplicate, escaped and look-alike keys; the reason of the first broken entry; the
-  writer, its cached state and a state of version 1; the pack verifier): 9 fail on 0.13.3, the 7 others are positive
+  writer, its cached state and a state of version 1; a key outside the core fields in the library and the writer; the pack verifier): 10 fail on 0.13.3, the 7 others are positive
   controls that pass on both. `verifiers/differential.py`: 18 `core_*` cases whose declared outcome includes the start
   of the `ledger-chain` detail; 206 cases, 0 divergences (Python, JS, Go, Rust), 75 on 0.13.3.
   `verifiers/closed_schema_mutants.py`: two generative classes, `ledger_core_missing` and `ledger_core_bad_type` (220

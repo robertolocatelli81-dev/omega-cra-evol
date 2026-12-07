@@ -106,6 +106,26 @@ class TestReader(Base):
         f = self.verify()["failures"]
         self.assertEqual(f[0], "entry 0: self_hash mismatch", f)
         self.assertIn("entry 2: missing_field:ts", f)
+        self.write(chain(3, lambda e: e.pop("idx"), 1))   # the entry's other failures follow its core reason (verifiers/README.md)
+        f = self.verify()["failures"]
+        self.assertEqual(f[:2], ["entry 1: missing_field:idx", "entry 1: idx None not sequential"], f)
+
+    def test_a_key_outside_the_core_fields_breaks_the_chain_in_the_library_and_the_writer(self):
+        """NEMESIS 07/12/2026: the pack verifier named a foreign top-level key (ledger-schema), but Ledger.verify — and so
+        `cra check-notice`, `cra verify-attestation --ledger` — said chain_ok, and the writer appended after it."""
+        for extra in ({"x": 1}, {"tsa_token": "AAAA"}, {"signer": "00", "signature": "AA"}, {"z": 1, "b": 2}, {"": None}):
+            self.write(text="".join(json.dumps(e) + "\n" for e in chain(3, lambda e, extra=extra: e.update(extra), 1)))   # keys as inserted
+            v = self.verify()
+            self.assertFalse(v["chain_ok"], extra)
+            self.assertEqual(v["failures"][0], "entry 1: unknown_field:" + ",".join(sorted(extra)), extra)
+            self.assertTrue(L.Ledger(self.p, allow_unlocked=True).verify(closed=False)["chain_ok"], extra)   # the pack verifier's call
+            size = os.path.getsize(self.p)
+            with self.assertRaises(ValueError) as c:
+                L.Ledger(self.p, allow_unlocked=True).append({"kind": "note"})
+            self.assertIn("unknown_field:" + ",".join(sorted(extra)), str(c.exception))
+            self.assertEqual(os.path.getsize(self.p), size)
+        self.write(chain(3, lambda e: (e.update(x=1), e.pop("ts")), 2))   # the core reason stays the entry's first failure
+        self.assertEqual(self.verify()["failures"][0:2], ["entry 2: missing_field:ts", "entry 2: unknown_field:x"])
 
     def test_valid_types_of_other_values_still_verify(self):   # the rule must not refuse too much: content of ts is not checked
         for ts in ("", "t", "not a date", "日本"):
