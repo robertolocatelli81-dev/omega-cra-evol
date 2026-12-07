@@ -33,6 +33,24 @@ a generative, differential bench over the rule (`python3 verifiers/closed_schema
 another copy). Measured 2026-10-11: 186 cases, 0 divergences (JS, Go, Rust); the same oracle against the three verifiers of
 0b83a3f (before the alignment): 39 divergences; the bench: 90 mutations GREEN, 31 silent passes per verifier on 0b83a3f.
 
+**Core fields (0.14.0, written 07/12/2026).** The rule of cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17 §2.1
+(cryptovalid-opencore 0.30.0, the version on PyPI on 07/12/2026), written here without code from it. Every ledger entry carries
+the five fields of `ENTRY_KEYS` — `data`, `idx`, `prev_hash`, `self_hash`, `ts` —, `ts` is a JSON string and `data` a JSON
+object. A field present with the value `null` is present, not missing; `ts` or `data` null is of the wrong type. The content
+of `ts` is not checked (v0.17 §2.1 does not make it normative either). An entry that breaks the rule breaks the chain in the
+four verifiers: the first failure that entry adds to the `ledger-chain` detail is `entry <n>: missing_field:<keys>`,
+`entry <n>: bad_type:<keys>` or `entry <n>: missing_field:<keys>; bad_type:<keys>` (keys in code-point order joined by `,`;
+`<n>` the entry's position, counted from 0), followed by that entry's other failures (an absent `idx`, `prev_hash` or
+`self_hash` keeps its earlier reasons too). The receipt's state is `ledger_anchor: contradicted` with the reason
+`chain_broken` (the states vocabulary `cra-evidence/states-1` is unchanged). The writer (`Ledger.append`) refuses a `data`
+that is not an object and a `ts` that is not a string, and does not continue a ledger with an entry that breaks the rule.
+An entry with a key outside `ENTRY_KEYS` stays an `entry_unknown_member` (`ledger-schema` layer), as since 2026-10-10.
+Measured on 0.13.3 (6e935f8) on 07/12/2026: an entry appended after the anchor without `ts`, without `data`, without both, with
+`data` a list, null, a string or a boolean, or with `ts` a number, null, a boolean, an object or a list, its `self_hash`
+recomputed, verified `anchored` in the four verifiers and in the Python CLI: 12 of the 17 `core_*` cases of
+`differential.py`. The other five: the well-formed entry (positive control, `anchored` before and after) and four
+that already failed, without a named reason (no `idx`, no `prev_hash`, no `self_hash`, `idx` true).
+
 `verifiers/differential.py` builds 186 fixtures (169 until 2026-10-11) with the Python library — intact (unsigned, signed, trusted, with a
 signed tip, ledger elsewhere, an ingested SBOM with its generator document stored) and tampered (pack field, re-hashed
 pack, broken record digest, re-linked chain, sidecar signer/fingerprint rewritten, wrong trust store, truncated /
