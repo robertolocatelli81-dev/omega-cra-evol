@@ -738,6 +738,34 @@ def cases(base):
         open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n{not json\n")
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["ledger-chain"]}}
     case("closed_ledger_entry_unknown_key_then_unreadable_line", appended_then_garbage)
+    # ── 07/12/2026 (0.14.0): every core field present, ts a string, data an object (cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17
+    # §2.1). An entry appended after the anchor, chained, self_hash recomputed over what is left: measured on 0.13.3 (6e935f8),
+    # every FAIL case below verified `anchored` in the four. The ledger-chain detail STARTS with the reason of that entry.
+    def core(d, drop=(), put=None, why=None):
+        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp).read().splitlines()[-1])
+        e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bd({"kind": "note"})}
+        e.update(put or {})
+        for f in drop:
+            if f != "self_hash":
+                e.pop(f)
+        e["self_hash"] = _eh(e)
+        if "self_hash" in drop:
+            e.pop("self_hash")
+        open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+        if why is None:
+            return {"expect": {"ok": True, "assessed": True, "authenticity": "anchored"}}   # positive control
+        return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails": ["ledger-chain"],
+                           "detail_start": ("ledger-chain", f"entry {last['idx'] + 1}: {why}")}}
+    case("core_well_formed_appended", lambda d: core(d))
+    for f in ("data", "idx", "prev_hash", "self_hash", "ts"):
+        case("core_missing_" + f, lambda d, f=f: core(d, drop=(f,), why="missing_field:" + f))
+    case("core_missing_ts_data", lambda d: core(d, drop=("ts", "data"), why="missing_field:data,ts"))
+    for nm, put, bad in (("data_list", {"data": [1]}, "data"), ("data_null", {"data": None}, "data"), ("data_string", {"data": "x"}, "data"),
+                         ("ts_int", {"ts": 1}, "ts"), ("ts_null", {"ts": None}, "ts"), ("ts_bool", {"ts": True}, "ts"),
+                         ("ts_object", {"ts": {}}, "ts"), ("both", {"ts": [], "data": False}, "data,ts")):
+        case("core_bad_type_" + nm, lambda d, put=put, bad=bad: core(d, put=put, why="bad_type:" + bad))
+    case("core_missing_ts_bad_type_data", lambda d: core(d, drop=("ts",), put={"data": []}, why="missing_field:ts; bad_type:data"))
+    case("core_idx_true", lambda d: {"expect": {**core(d, put={"idx": True}, why="x")["expect"], "detail_start": ("ledger-chain", "")}})
     return out
 
 
@@ -784,6 +812,8 @@ def meets(r, exp):
     if any(f not in (r.get("fails") or []) for f in exp.get("fails_include", [])):
         return False
     if "detail" in exp and exp["detail"][1] not in (r.get("details") or {}).get(exp["detail"][0], ""):
+        return False
+    if "detail_start" in exp and not (r.get("details") or {}).get(exp["detail_start"][0], "").startswith(exp["detail_start"][1]):   # the FIRST reason
         return False
     if "detail_exact" in exp and (r.get("details") or {}).get(exp["detail_exact"][0]) != exp["detail_exact"][1]:   # the whole text: a cut or an order
         return False

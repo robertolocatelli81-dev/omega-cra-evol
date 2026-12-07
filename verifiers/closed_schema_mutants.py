@@ -17,6 +17,10 @@ Mutation classes and the rule behind each expected class:
   ledger_unknown_appended                   an entry appended after the anchor with a top-level key nobody defined → FAIL, named in ledger-schema
   ledger_unknown_in_data_appended           the same key inside data (SRP_FIELDS rules) → PASS
   ledger_dup_key                            duplicate key in a ledger line → FAIL
+  ledger_core_missing                       (0.14.0) an entry appended after the anchor without a random non-empty set of the core fields,
+                                            self_hash recomputed over what is left → FAIL, `entry <n>: missing_field:<keys>` in ledger-chain
+  ledger_core_bad_type                      (0.14.0) the same entry with ts not a string and/or data not an object → FAIL, `bad_type:<keys>`
+                                            (cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17 §2.1; verifiers/README.md "Core fields")
 
 Usage: python3 closed_schema_mutants.py [--quick | --n N] [--seed S] [--tree DIR] [--only python,js,go,rust] [--js PATH] [--out F]
   --tree points the bench at ANOTHER copy of the repository (positive control: the tree before the alignment must go red; its Go
@@ -194,6 +198,44 @@ def m_ledger_unknown_in_data_appended(rng, p, d, signed):
     return "ledger_unknown_in_data_appended", True, None, None
 
 
+CORE_FIELDS = ("data", "idx", "prev_hash", "self_hash", "ts")   # the rule's list, code-point order (not read from a verifier)
+
+
+def _append_core(p, d, drop, put):
+    lp = os.path.join(d, "l.jsonl")
+    with open(lp, encoding="utf-8") as f:
+        last = json.loads(f.read().splitlines()[-1])
+    e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bind({"kind": "note"})}
+    e.update(put)
+    for k in drop:
+        e.pop(k, None)
+    e["self_hash"] = entry_hash(e)
+    if "self_hash" in drop:
+        del e["self_hash"]
+    with open(lp, "a", encoding="utf-8") as f:
+        f.write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+    return last["idx"] + 1
+
+
+def m_ledger_core_missing(rng, p, d, signed):
+    drop = sorted(rng.sample(CORE_FIELDS, rng.randint(1, len(CORE_FIELDS))))
+    n = _append_core(p, d, drop, {})
+    return "ledger_core_missing", False, "ledger-chain", f"entry {n}: missing_field:{','.join(drop)}"
+
+
+def m_ledger_core_bad_type(rng, p, d, signed):
+    put = {}
+    while not put:
+        for k, ok_type in (("data", dict), ("ts", str)):
+            if rng.random() < 0.6:
+                v = rand_value(rng)
+                while isinstance(v, ok_type):
+                    v = rand_value(rng)
+                put[k] = v
+    n = _append_core(p, d, (), put)
+    return "ledger_core_bad_type", False, "ledger-chain", f"entry {n}: bad_type:{','.join(sorted(put))}"
+
+
 def m_ledger_dup_key(rng, p, d, signed):
     lp = os.path.join(d, "l.jsonl")
     with open(lp, encoding="utf-8") as f:
@@ -205,7 +247,7 @@ def m_ledger_dup_key(rng, p, d, signed):
 
 
 MAKERS = [m_sidecar_unknown, m_sidecar_unknown_multi, m_sidecar_legacy, m_sidecar_dup_key, m_pack_unknown_resigned, m_pack_known_resigned,
-          m_ledger_unknown_appended, m_ledger_unknown_in_data_appended, m_ledger_dup_key]
+          m_ledger_unknown_appended, m_ledger_unknown_in_data_appended, m_ledger_dup_key, m_ledger_core_missing, m_ledger_core_bad_type]
 
 
 # ---------------------------------------------------------------- the verifiers of a tree

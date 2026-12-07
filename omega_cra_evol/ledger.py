@@ -36,6 +36,20 @@ GENESIS = "0" * 64
 _log = logging.getLogger("omega_cra_evol.ledger")
 
 
+_CORE_FIELDS = ("data", "idx", "prev_hash", "self_hash", "ts")   # code-point order, the order of the reason
+
+
+def _core_problem(e: Dict[str, Any]) -> str:
+    """"" when the entry has every core field, `ts` a JSON string and `data` a JSON object; else `missing_field:<keys>`
+    and/or `bad_type:<keys>` (keys in code-point order, joined by ","; both joined by "; "). A `null` field is present,
+    not missing (`ts` / `data` null are bad_type). 0.14.0, the rule of cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17
+    §2.1 (verifiers/README.md, "Core fields"): measured on 0.13.3, an entry without `ts` or `data`, or with `data` a
+    list or `ts` a number, its self_hash recomputed, verified chain_ok in the four verifiers."""
+    missing = [k for k in _CORE_FIELDS if k not in e]
+    wrong = [k for k, t in (("data", dict), ("ts", str)) if k in e and not isinstance(e[k], t)]
+    return "; ".join(([f"missing_field:{','.join(missing)}"] if missing else []) + ([f"bad_type:{','.join(wrong)}"] if wrong else []))
+
+
 def _now_ts() -> str:
     return datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:%M:%SZ")
 
@@ -260,6 +274,9 @@ def _tail_state(f, start: Optional[Dict[str, Any]] = None) -> Tuple[int, str, st
             raise ValueError(f"ledger line {lineno} unparsable ({type(e).__name__}): chain not continuable — verify, repair, record the incident")
         if not isinstance(e, dict) or not isinstance(e.get("self_hash"), str) or len(e["self_hash"]) != 64:
             raise ValueError(f"ledger line {lineno} is not a chained entry")
+        why = _core_problem(e)   # 0.14.0: an entry the verifiers refuse is never continued from
+        if why:
+            raise ValueError(f"ledger line {lineno}: {why}: chain not continuable — verify, repair, record the incident")
         n += 1
         last = e["self_hash"]
         if n == 1:
@@ -276,7 +293,7 @@ def _tail_state(f, start: Optional[Dict[str, Any]] = None) -> Tuple[int, str, st
 # ledger is read as before, with the same refusals. The state file is a cache, never evidence: nothing reads it but
 # the writer, a verifier never sees it, and losing it only costs one full read.
 STATE_SUFFIX = ".append-state.json"
-STATE_VERSION = 1
+STATE_VERSION = 2   # 2 since 0.14.0: a state written by an earlier writer, which did not check the core fields, means one full read
 _HASH_CHUNK = 1 << 20
 
 
@@ -387,6 +404,10 @@ class Ledger:
 
     # ── write ──────────────────────────────────────────────────────────────
     def append(self, data: Dict[str, Any], ts: Optional[str] = None) -> Dict[str, Any]:
+        if not isinstance(data, dict):   # 0.14.0: `data` is a JSON object, `ts` a string (bad_type in the four verifiers)
+            raise ValueError(f"ledger data must be a JSON object, not {type(data).__name__}: the verifiers refuse it, so it is not written")
+        if ts is not None and not isinstance(ts, str):
+            raise ValueError(f"ledger ts must be a string, not {type(ts).__name__}: the verifiers refuse it, so it is not written")
         canonical_bytes(data)   # refuse floats / NaN EARLY (never store what the verifiers reject)
         with open(self.path, "ab+") as f:
             if not _lock(f) and not self.allow_unlocked:
@@ -469,6 +490,9 @@ class Ledger:
                 if not isinstance(e, dict):
                     failures.append(f"entry {n}: not an object (JSON {type(e).__name__})")
                     break
+                why = _core_problem(e)   # 0.14.0: first among the entry's failures, as in the JS, Go and Rust verifiers
+                if why:
+                    failures.append(f"entry {n}: {why}")
                 if type(e.get("idx")) is not int or e.get("idx") != n:   # `true` == 1 in Python: refuse the type, not just the value
                     failures.append(f"entry {n}: idx {e.get('idx')!r} not sequential")
                 if e.get("prev_hash") != prev:

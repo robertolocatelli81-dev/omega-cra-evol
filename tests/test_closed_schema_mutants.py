@@ -63,6 +63,23 @@ class TestClosedSchemaMutants(unittest.TestCase):
         self.assertGreater(s["silent_pass_on_expected_fail"]["js"], 0, s)
         self.assertEqual(s["silent_pass_on_expected_fail"]["python"], 0, s)
 
+    def test_bench_can_fail_js_copy_without_core_rule(self):
+        """0.14.0: the two core-field classes go red on a Node copy whose core-field rule is switched off (positive control)."""
+        with open(JS, encoding="utf-8") as f:
+            src = f.read()
+        lax = src.replace("if (why) failures.push", "if (false) failures.push", 1)
+        self.assertNotEqual(lax, src, "the core-field rule to switch off was not found: the control is void")
+        lax_path = os.path.join(ROOT, "verifiers", "js", "lax_core_tmp_cra-verify.mjs")
+        with open(lax_path, "w", encoding="utf-8") as f:
+            f.write(lax)
+        self.addCleanup(lambda: os.path.exists(lax_path) and os.remove(lax_path))
+        rc, s, tail = self._run("--only", "python,js", "--js", lax_path)
+        self.assertEqual(rc, 1, tail)
+        self.assertGreater(s["silent_pass_on_expected_fail"]["js"], 0, s)
+        self.assertEqual(s["silent_pass_on_expected_fail"]["python"], 0, s)
+        self.assertGreater(s["per_class"]["ledger_core_bad_type"]["bad"], 0, s)
+        self.assertGreater(s["per_class"]["ledger_core_missing"]["bad"], 0, s)
+
     def test_bench_lists_match_the_reference_lists(self):
         import importlib
         sys.path.insert(0, ROOT); sys.path.insert(0, os.path.join(ROOT, "verifiers"))

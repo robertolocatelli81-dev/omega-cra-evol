@@ -177,6 +177,17 @@ function tipPayload(entries, ledgerId, tipSha256, ts) {
 const sha256 = (b) => createHash("sha256").update(b).digest("hex");
 const sha3 = (b) => createHash("sha3-256").update(b).digest("hex");
 const isObj = (v) => v !== null && typeof v === "object" && !Array.isArray(v);
+// 0.14.0, the rule of cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17 §2.1 and of ledger._core_problem: "" when the entry has every
+// core field, ts a JSON string and data a JSON object; else "missing_field:<keys>" and/or "bad_type:<keys>" (code-point order, joined
+// by ","; both joined by "; "). A null field is present (and null ts / data is bad_type).
+function coreProblem(e) {
+  const has = (k) => Object.prototype.hasOwnProperty.call(e, k);
+  const missing = ["data", "idx", "prev_hash", "self_hash", "ts"].filter((k) => !has(k));
+  const wrong = [];
+  if (has("data") && !isObj(e.data)) wrong.push("data");
+  if (has("ts") && typeof e.ts !== "string") wrong.push("ts");
+  return [missing.length ? "missing_field:" + missing.join(",") : "", wrong.length ? "bad_type:" + wrong.join(",") : ""].filter(Boolean).join("; ");
+}
 const without = (o, k) => Object.fromEntries(Object.entries(o).filter(([x]) => x !== k));   // keeps an own "__proto__" key (c[x] = … would invoke the setter and drop it)
 function badNumberToken(text) {   // outside strings: a token with '.', 'e', 'E' (10.0 would JSON.parse to 10 and hash alike) or an integer outside ±(2^53-1)
   let inStr = false, esc = false;
@@ -278,6 +289,8 @@ function verify(packPath, ledgerPath, trustStore, logPubkeyHex, requireSources =
       let e;
       try { e = strictParse(line); } catch (err) { failures.push(`unparsable line: ${err.message}`); stopped = true; break; }
       if (!isObj(e)) { failures.push(`entry ${n}: not an object`); stopped = true; break; }
+      const why = coreProblem(e);   // first among the entry's failures, as in the reference
+      if (why) failures.push(`entry ${n}: ${why}`);
       if (!Number.isInteger(e.idx) || e.idx !== n) failures.push(`entry ${n}: idx not sequential`);
       if (e.prev_hash !== prev) failures.push(`entry ${n}: prev_hash does not link`);
       let h = null; try { h = sha256(Buffer.from(canon(without(e, "self_hash")), "utf-8")); } catch (err) { failures.push(`entry ${n}: ${err.message}`); }

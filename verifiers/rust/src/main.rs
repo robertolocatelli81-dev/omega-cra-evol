@@ -157,6 +157,19 @@ fn gs<'a>(o: &'a BTreeMap<String, Json>, k: &str) -> Option<&'a str> {
         _ => None,
     }
 }
+// "" when the entry has every core field, ts a JSON string and data a JSON object; else "missing_field:<keys>" and/or
+// "bad_type:<keys>" (code-point order, joined by ","; both joined by "; ") — 0.14.0, the rule of cryptovalid-opencore
+// SPEC_EVIDENCE_FORMAT v0.17 §2.1 and of ledger._core_problem. A null field is present (and null ts / data is bad_type).
+fn core_problem(e: &BTreeMap<String, Json>) -> String {
+    let missing: Vec<&str> = ["data", "idx", "prev_hash", "self_hash", "ts"].into_iter().filter(|k| !e.contains_key(*k)).collect();
+    let mut wrong: Vec<&str> = vec![];
+    if matches!(e.get("data"), Some(v) if !matches!(v, Json::Object(_))) { wrong.push("data"); }
+    if matches!(e.get("ts"), Some(v) if !matches!(v, Json::Str(_))) { wrong.push("ts"); }
+    let mut parts: Vec<String> = vec![];
+    if !missing.is_empty() { parts.push(format!("missing_field:{}", missing.join(","))); }
+    if !wrong.is_empty() { parts.push(format!("bad_type:{}", wrong.join(","))); }
+    parts.join("; ")
+}
 fn gi(o: &BTreeMap<String, Json>, k: &str) -> Option<i64> {
     match o.get(k) {
         Some(Json::Int(i)) => Some(*i),
@@ -329,6 +342,8 @@ fn verify(pack_path: &str, ledger_path: Option<&str>, trust: Option<&BTreeMap<St
             let line = match std::str::from_utf8(&raw) { Ok(t) => t, Err(_) => { failures.push(format!("entry {n}: not UTF-8")); stopped = true; break; } };
             if line.trim_matches(|c| c == ' ' || c == '\t').is_empty() { continue; }   // blank = ASCII space/tab only (the bound was applied before)
             let e = match parse_obj(line) { Ok(o) => o, Err(err) => { failures.push(format!("entry {n}: unparsable: {err}")); stopped = true; break; } };
+            let why = core_problem(&e);   // first among the entry's failures, as in the reference
+            if !why.is_empty() { failures.push(format!("entry {n}: {why}")); }
             if gi(&e, "idx") != Some(n) { failures.push(format!("entry {n}: idx not sequential")); }
             if gs(&e, "prev_hash") != Some(prev.as_str()) { failures.push(format!("entry {n}: prev_hash does not link")); }
             let sh = gs(&e, "self_hash").unwrap_or("").to_string();

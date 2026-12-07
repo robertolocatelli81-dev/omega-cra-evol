@@ -154,6 +154,36 @@ func (l layer) MarshalJSON() ([]byte, error) {
 	return json.Marshal(map[string]string{"layer": l.Layer, "status": l.Status, "detail": l.Detail})
 }
 
+// coreProblem: "" when the entry has every core field, ts a JSON string and data a JSON object; else "missing_field:<keys>"
+// and/or "bad_type:<keys>" (code-point order, joined by ","; both joined by "; ") — 0.14.0, the rule of cryptovalid-opencore
+// SPEC_EVIDENCE_FORMAT v0.17 §2.1 and of ledger._core_problem. A null field is present (and null ts / data is bad_type).
+func coreProblem(e *Object) string {
+	var missing, wrong []string
+	for _, k := range []string{"data", "idx", "prev_hash", "self_hash", "ts"} {
+		if _, has := e.Vals[k]; !has {
+			missing = append(missing, k)
+		}
+	}
+	if v, has := e.Vals["data"]; has {
+		if _, isObj := v.(*Object); !isObj {
+			wrong = append(wrong, "data")
+		}
+	}
+	if v, has := e.Vals["ts"]; has {
+		if _, isStr := v.(string); !isStr {
+			wrong = append(wrong, "ts")
+		}
+	}
+	var parts []string
+	if len(missing) > 0 {
+		parts = append(parts, "missing_field:"+strings.Join(missing, ","))
+	}
+	if len(wrong) > 0 {
+		parts = append(parts, "bad_type:"+strings.Join(wrong, ","))
+	}
+	return strings.Join(parts, "; ")
+}
+
 func getS(o *Object, k string) (string, bool) {
 	v, ok := o.Vals[k].(string)
 	return v, ok
@@ -339,6 +369,9 @@ func verifyPack(packPath, ledgerPath string, trust map[string]string, haveTrust 
 				failures = append(failures, fmt.Sprintf("entry %d: unparsable: %v", n, err))
 				stopped = true
 				break
+			}
+			if why := coreProblem(e); why != "" { // first among the entry's failures, as in the reference
+				failures = append(failures, fmt.Sprintf("entry %d: %s", n, why))
 			}
 			if idx, ok := getInt(e, "idx"); !ok || idx != n {
 				failures = append(failures, fmt.Sprintf("entry %d: idx not sequential", n))
