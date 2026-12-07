@@ -1,6 +1,40 @@
 # Changelog
 
-## Unreleased — ENISA SRP glossary "Version 1.7" (27/11/2026)
+## 0.14.0 — not yet released — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields
+
+### Ledger entries: every core field present, `ts` a string, `data` an object (not additive)
+
+- **The rule.** cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17 §2.1 (cryptovalid-opencore 0.30.0), written in
+  `verifiers/README.md` ("Core fields") before the code, without code from it: an entry without one of `data`, `idx`,
+  `prev_hash`, `self_hash`, `ts`, or with `ts` not a JSON string or `data` not a JSON object, breaks the chain in the
+  Python, JS, Go and Rust verifiers. The first failure that entry adds to the `ledger-chain` detail names it:
+  `entry <n>: missing_field:<keys>` and/or `bad_type:<keys>` (keys in code-point order; both joined by `; `). `null` is
+  present, not missing (`ts` / `data` null are `bad_type`). The receipt's state is `ledger_anchor: contradicted`,
+  `chain_broken`; the states vocabulary is unchanged. `Ledger.verify`, and so `cra verify`, `cra check-notice` and
+  `cra verify-attestation --ledger` (rule 3 of art14-filing, "the chain verifies"), apply it.
+- **Measured before the change** (0.13.3, 6e935f8, 07/12/2026): an entry appended after the anchor without `ts`, without
+  `data`, without both, with `data` a list, null, a string or a boolean, or with `ts` a number, null, a boolean, an
+  object or a list, its `self_hash` recomputed, verified `anchored` (exit 0) in the four verifiers and in the Python
+  CLI: 12 of the 17 `core_*` cases of `verifiers/differential.py`. A pack whose ledger has such an entry now fails.
+- **The writer.** `Ledger.append` refuses a `data` that is not an object and a `ts` that is not a string (ValueError,
+  nothing written; until 0.13.3 `append([1])` wrote an entry the rule refuses), and does not continue a ledger with
+  an entry that breaks the rule. The append state file is now version 2: a state written by 0.13.x, which did not
+  check these fields, means one full read of the ledger instead of being trusted.
+- **Tests.** `tests/test_core_fields_20261207.py` (16 tests: every non-empty subset of the five fields removed at
+  every position of chains of one and three entries, LF and CRLF, 248 ledgers; every wrong JSON type of `ts` and
+  `data`; null; `idx` a boolean; duplicate, escaped and look-alike keys; the reason of the first broken entry; the
+  writer, its cached state and a state of version 1; the pack verifier): 9 fail on 0.13.3, the 7 others are positive
+  controls that pass on both. `verifiers/differential.py`: 18 `core_*` cases whose declared outcome includes the start
+  of the `ledger-chain` detail; 206 cases, 0 divergences (Python, JS, Go, Rust), 75 on 0.13.3.
+  `verifiers/closed_schema_mutants.py`: two generative classes, `ledger_core_missing` and `ledger_core_bad_type` (220
+  mutations, seed 20261207: GREEN in the four; on 0.13.3 the 47 core mutations were all out of class or unnamed);
+  `tests/test_closed_schema_mutants.py` checks the bench goes red on a Node copy without the rule. 21 mutants of the new
+  lines (Python 11, JS 4, Go 3, Rust 3): 21 killed.
+- **Version.** 0.14.0 in `pyproject.toml`, `omega_cra_evol/__init__.py` and `action.yml` (its default image and
+  usage line, which the tests tie to the package version). The README install lines and `CITATION.cff` still name
+  0.13.3, the last release, until 0.14.0 is tagged and released.
+
+### ENISA SRP glossary "Version 1.7" (27/11/2026)
 
 - **The glossary of 27/11/2026, measured on 30/11/2026.** The weekly drift check went red on 30/11/2026: 8 differences
   from the snapshot of 12/11/2026. Page fetched 2026-11-30T20:02:42Z (sha256 6ef37c1c…8ee69a), extracted with
