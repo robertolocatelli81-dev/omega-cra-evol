@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.14.0 — not yet released — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields
+## 0.14.0 — 2026-12-07 — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields
 
 ### Ledger entries: every core field present, `ts` a string, `data` an object (not additive)
 
