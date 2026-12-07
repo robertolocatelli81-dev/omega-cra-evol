@@ -99,6 +99,14 @@ class TestReader(Base):
                 self.write(chain(n, lambda e: (e.pop("ts"), e.__setitem__("data", [])), at))
                 self.assertEqual(self.verify()["failures"][0], f"entry {at}: missing_field:ts; bad_type:data")
 
+    def test_the_reason_is_that_of_the_first_broken_entry(self):   # a later core reason never comes before an earlier break
+        es = chain(3, lambda e: e.pop("ts"), 2)
+        es[0]["data"]["i"] = 99   # changed after its hash: entry 0 breaks for another reason
+        self.write(es)
+        f = self.verify()["failures"]
+        self.assertEqual(f[0], "entry 0: self_hash mismatch", f)
+        self.assertIn("entry 2: missing_field:ts", f)
+
     def test_valid_types_of_other_values_still_verify(self):   # the rule must not refuse too much: content of ts is not checked
         for ts in ("", "t", "not a date", "日本"):
             self.write(chain(3, lambda e, ts=ts: e.__setitem__("ts", ts), 1))

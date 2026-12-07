@@ -765,6 +765,12 @@ def cases(base):
                          ("ts_object", {"ts": {}}, "ts"), ("both", {"ts": [], "data": False}, "data,ts")):
         case("core_bad_type_" + nm, lambda d, put=put, bad=bad: core(d, put=put, why="bad_type:" + bad))
     case("core_missing_ts_bad_type_data", lambda d: core(d, drop=("ts",), put={"data": []}, why="missing_field:ts; bad_type:data"))
+    def core_after_break(d):   # the detail starts with the FIRST broken entry: a byte of entry 0 changed, then an entry without ts
+        x = core(d, drop=("ts",), why="x"); lp = os.path.join(d, "l.jsonl"); ls = open(lp, encoding="utf-8").read().split("\n")
+        ls[0] = ls[0].replace('"kind":"', '"kind":"X', 1); open(lp, "w", encoding="utf-8").write("\n".join(ls))
+        return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["ledger-chain"],
+                           "detail_start": ("ledger-chain", "entry 0: self_hash mismatch")}}
+    case("core_missing_ts_after_an_earlier_break", core_after_break)
     case("core_idx_true", lambda d: {"expect": {**core(d, put={"idx": True}, why="x")["expect"], "detail_start": ("ledger-chain", "")}})
     return out
 
