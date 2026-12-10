@@ -1,5 +1,36 @@
 # Changelog
 
+## 0.15.0 — unreleased — time anchors: no MD5 or SHA-1 link in the TSA chain; two pinned CAs of one name no longer refuse a valid token in one order
+
+- **MD5 and SHA-1 (security).** Until 0.14.0 a token whose TSA certificate was signed with MD5 was attested
+  (`temporal_trust: "verified"`): `openssl ts -verify` and `openssl verify` accept such a link at their default security
+  level for these commands. RFC 6151 §2 (Informational, March 2011): MD5 is no longer acceptable where collision
+  resistance is required such as digital signatures. `-auth_level 1` is now given to both (spec/TIME_ANCHOR.md §5 step
+  8), and it refuses SHA-1 links too: a token whose TSA certificate, or an intermediate below the pinned certificate,
+  is signed with MD5 or SHA-1 is now `not_issued_by_pinned_tsa`. The signature of a pinned root on itself is no link.
+  A pinned TSA certificate that is itself signed with MD5 or SHA-1 is refused too when the token carries its issuer
+  (openssl goes up through the token's certificates first), and accepted when it does not.
+- **Pinned certificates of one name.** With two pinned CAs of the same subject and a TSA certificate without
+  authorityKeyIdentifier, a valid token was attested or refused depending on the order of `--tsa-cert`, because openssl
+  tries one certificate of the issuer's name only (which one is not the order given on every system). When the check
+  with all the pins fails it is now repeated with each alone; every order gives the same verdict. A token whose CA is
+  not pinned is refused as before. Pins that hold any PEM block other than `CERTIFICATE` are checked once, as before:
+  openssl's `TRUSTED CERTIFICATE` can reject a certificate (`openssl x509 -addreject`), and it stays rejected. So are
+  pins openssl does not read as those certificates and nothing else (a block it cannot load, a `-----BEGIN` line that
+  does not start its line): they are refused as before, and the order of pins checked once can still decide.
+- An openssl that does not know an option of `ts -verify` (LibreSSL, OpenSSL 1.1.1) is a check not run
+  (`TimeAnchorNotRun`), as it was for `verify`. OpenSSL 1.1.1 accepts a SHA-1 signature at `-auth_level 1` (measured
+  with 1.1.1w), so `ts -verify` also gets `-propquery ""`, which only OpenSSL 3.0 or later knows and which changes
+  nothing there: with 1.1.1 no token is attested.
+- OpenSSL as AlmaLinux and Fedora package it (Red Hat's crypto-policies) lets the system's policy allow SHA-1: after `update-crypto-policies --set LEGACY` on AlmaLinux
+  9.9 (OpenSSL 3.5.9), and by default on Fedora 40 (3.2.4), a certificate signed with SHA-1 is still accepted; one signed
+  with MD5 is refused there too (measured on 2026-12-11).
+- The first two change verdicts, hence a minor version. `tests/test_time_anchor_pins_20261210.py`, in both forms of `sid`: red on
+  0.14.0, green with OpenSSL 3.0.22 and 4.1.0. The format and the closed list of reasons do not change.
+- **CI.** Also on Linux and Windows on ARM64, macOS 15 and macOS on Intel, with the oldest Python published for each
+  and the newest; the verifiers in the four languages on both processors. `ruff` (unused imports and names, syntax
+  errors) on every push: 21 unused imports and 2 unused names removed, none of them imported from elsewhere here.
+
 ## 0.14.0 — 2026-12-07 — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields
 
 ### Ledger entries: every core field present, `ts` a string, `data` an object (not additive)

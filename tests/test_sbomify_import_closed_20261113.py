@@ -289,7 +289,7 @@ class TestRefusals(_Tmp, unittest.TestCase):
         self.assertEqual(sorted(os.listdir(drop)), files)
 
     def test_other_offset_converted_and_listed(self):
-        rep, f = load(REP_I), load(I_FILINGS[1])
+        f = load(I_FILINGS[1])
         f["snapshot"]["aware_at"] = "2026-11-12T08:00:00+02:00"      # the same instant as 06:00Z
         rc, out, err, led, drop = self.imp(REP_I, [self.write(f)], tag="off")
         self.assertEqual(rc, 0, out + err)
@@ -501,7 +501,7 @@ class TestAttestRefusals(_Tmp, unittest.TestCase):
         self.assertEqual(rc, 2)
 
     def test_product_not_evaluated_only_when_the_record_lacks_it(self):
-        from omega_cra_evol.art14_attest import AttestRefused, build_statement, check_statement
+        from omega_cra_evol.art14_attest import AttestRefused, build_statement
         from omega_cra_evol.canonical import sha3_hex
         from omega_cra_evol.ledger import Ledger
         led, d = self.native()

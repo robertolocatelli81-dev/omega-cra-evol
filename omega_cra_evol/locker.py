@@ -30,7 +30,7 @@ from .outputs import OutputNotWritten, TipNotWritten, commit_tmp, refuse_directo
 
 from .canonical import deep_recursion, floatfree, sha3_hex
 from .ledger import FileTooLarge, Ledger, NotRegularFile, UnreadableFile, read_regular
-from .longterm import AlgorithmPolicy, LongTermEvidence, Signer
+from .longterm import LongTermEvidence, Signer
 from .vex import ATTACHMENT_FORMATS as _ATTACHMENT_FORMATS, check_attachment
 from .sbom import INGESTED_FORMATS, MAX_SOURCE_BYTES, SBOMRecord, reingest, resolved_components
 from .srp_notice import SRPNotice

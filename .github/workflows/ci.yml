@@ -19,7 +19,20 @@ jobs:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
         extras: [full, sign, none]
+        include:   # the other processors and the macOS before the latest: the oldest Python published for each and the newest
+          - {os: ubuntu-24.04-arm, python-version: "3.9", extras: full}
+          - {os: ubuntu-24.04-arm, python-version: "3.14", extras: full}
+          - {os: ubuntu-24.04-arm, python-version: "3.14", extras: none}
+          - {os: macos-15, python-version: "3.9", extras: full}
+          - {os: macos-15, python-version: "3.14", extras: none}
+          - {os: macos-15-intel, python-version: "3.9", extras: full}
+          - {os: macos-26-intel, python-version: "3.14", extras: full}
+          - {os: macos-26-intel, python-version: "3.14", extras: none}
+          - {os: windows-11-arm, python-version: "3.11", extras: full}
+          - {os: windows-11-arm, python-version: "3.14", extras: full}
+          - {os: windows-11-arm, python-version: "3.14", extras: none}
     runs-on: ${{ (matrix.os == 'ubuntu-latest' && matrix.python-version == '3.9') && 'ubuntu-24.04' || matrix.os }}   # 3.9 has no build for ubuntu-26.04 (ubuntu-latest from 2026-10-19)
+    timeout-minutes: 120
     defaults:
       run:
         shell: bash
@@ -28,6 +41,19 @@ jobs:
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
           python-version: ${{ matrix.python-version }}
+      - name: "macOS: OpenSSL 3 first on PATH (macos-15 on ARM64 comes with 1.1.1, and /usr/bin/openssl is LibreSSL)"
+        if: runner.os == 'macOS'
+        shell: bash
+        run: |
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "$(brew --prefix openssl@3)/bin" >> "$GITHUB_PATH"
+      - name: "Mac Intel: what pip needs to build cryptography (no x86-64 macOS wheel from 49.0.0 on)"
+        if: runner.os == 'macOS' && runner.arch == 'X64' && matrix.extras != 'none'
+        shell: bash
+        run: |
+          cargo --version
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
       - name: Install (full) - signing + schema extras + the cryptovalid verifier (same author, separate implementation) for the interop test
         if: matrix.extras == 'full'
         run: |
@@ -119,6 +145,14 @@ jobs:
           if python -W error::DeprecationWarning -c "import cra_evidence" 2>/dev/null; then echo "positive control: import cra_evidence must warn"; exit 1; fi
           python -W ignore::DeprecationWarning -c "import cra_evidence, omega_cra_evol; assert cra_evidence.EvidenceLocker is omega_cra_evol.EvidenceLocker"
           echo "commands and alias ok"
+  static:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
+      - name: ruff - unused imports and names, undefined names, syntax errors
+        run: |
+          python3 -m venv "$RUNNER_TEMP/ruff" && "$RUNNER_TEMP/ruff/bin/pip" install -q ruff==0.15.12
+          "$RUNNER_TEMP/ruff/bin/ruff" check --no-cache --select F,E9 .
   secrets:
     runs-on: ubuntu-latest
     steps:
@@ -131,12 +165,12 @@ jobs:
           echo "9991e0b2903da4c8f6122b5c3186448b927a5da4deef1fe45271c3793f4ee29c  gl.tgz" | sha256sum -c -
           tar xzf gl.tgz gitleaks && ./gitleaks git . --redact --exit-code 1
   verifiers:
-    # the four verifiers on the three systems: Go, Rust and Node toolchains exist for each; the official CycloneDX CLI
-    # publishes a binary for each (sha256 from the release's asset digests; the Linux one also measured on 15/11/2026)
+    # the four verifiers on the three systems, on both processors: Go, Rust and Node toolchains exist for each; the official
+    # CycloneDX CLI publishes a binary for each (sha256 from the release's asset digests; the Linux one also measured on 15/11/2026)
     strategy:
       fail-fast: false
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, macos-latest, windows-latest, ubuntu-24.04-arm, macos-26-intel, windows-11-arm]
     runs-on: ${{ matrix.os }}
     defaults:
       run:
@@ -150,6 +184,13 @@ jobs:
       - uses: actions/setup-go@d8cbb8045d7f43706b9177cceb36c1f91a6644d5 # v7
         with: {go-version: "1.24"}
       - uses: dtolnay/rust-toolchain@39008827e6b4319a349e9a42dfc90579dd25f1ca # stable
+      - name: "Mac Intel: what pip needs to build cryptography (no x86-64 macOS wheel from 49.0.0 on)"
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        shell: bash
+        run: |
+          cargo --version
+          brew list openssl@3 >/dev/null 2>&1 || brew install openssl@3
+          echo "OPENSSL_DIR=$(brew --prefix openssl@3)" >> "$GITHUB_ENV"
       - name: "macOS: a full volume, the equivalent of Linux's /dev/full (writes there fail with ENOSPC)"
         if: runner.os == 'macOS'
         run: |
@@ -192,10 +233,13 @@ jobs:
         run: python -B -m unittest discover -s tests -p 'test_receipt_design_20261013.py' -v
       - name: Official CycloneDX CLI — the four CycloneDX generator fixtures, and the 1.6 and 1.7 exports of every fixture and of the installed floor, must validate
         run: |
-          case "$RUNNER_OS" in
-            Linux) asset=cyclonedx-linux-x64; sum=bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746;;
-            macOS) asset=cyclonedx-osx-arm64; sum=750c148780154833f6401f9067d08c5a4c31567b6ee3c26c062c3a95c62d741c;;
-            Windows) asset=cyclonedx-win-x64.exe; sum=9b360974c41a5d612eb026fb5e3bb1fa28e08865f7a4f915665b8bc94bd3bc31;;
+          case "$RUNNER_OS-$RUNNER_ARCH" in
+            Linux-X64) asset=cyclonedx-linux-x64; sum=bfc8b2538da86fe239bc53658bbb63c1c8c510a293c1e6891aa5bea5d3c58746;;
+            Linux-ARM64) asset=cyclonedx-linux-arm64; sum=b2e9fdf9665ef49868a2ec012171c6e785dcd69745bc5869e53e4f4bfb096a5f;;
+            macOS-X64) asset=cyclonedx-osx-x64; sum=0ea92306fc7d7c30ed112a7463781a200585a3bf1cdaf77229181c5aabd1d4b6;;
+            macOS-ARM64) asset=cyclonedx-osx-arm64; sum=750c148780154833f6401f9067d08c5a4c31567b6ee3c26c062c3a95c62d741c;;
+            Windows-X64) asset=cyclonedx-win-x64.exe; sum=9b360974c41a5d612eb026fb5e3bb1fa28e08865f7a4f915665b8bc94bd3bc31;;
+            Windows-ARM64) asset=cyclonedx-win-arm64.exe; sum=49e169fe8dd579e16dc5d31b32cb5c832cebbd1e6d4d317df9d363985fb907a2;;
           esac
           cli="$RUNNER_TEMP/$asset"
           curl -sSL -o "$cli" "https://github.com/CycloneDX/cyclonedx-cli/releases/download/v0.33.1/$asset"

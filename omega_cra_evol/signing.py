@@ -16,12 +16,10 @@ __all__ = [
     "verify_tip", "weak_ed25519_key", "write_tip",
 ]
 
-import base64
 import hashlib
 import json
 import os
 from datetime import datetime, timezone
-from pathlib import Path
 from typing import Any, Dict, Optional, Tuple
 
 import re
