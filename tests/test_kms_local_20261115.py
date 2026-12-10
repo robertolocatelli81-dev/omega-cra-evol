@@ -12,7 +12,6 @@ import subprocess
 import sys
 import threading
 import unittest
-from unittest import mock
 
 from omega_cra_evol.kms import KMSSigner
 

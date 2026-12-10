@@ -109,10 +109,20 @@ reason, written to `fn.log`, and the function returns `False`:
    remedy is to pin the TSA certificate itself (a token requested with `certReq` FALSE carries none, RFC 3161 §2.4.1).
    Until 0.13.0 such a token was `signature_invalid`. The rule is cryptovalid-opencore's SPEC §11 step 6 (v0.11,
    18/11/2026, same author), ported;
-8. `not_issued_by_pinned_tsa` — the token is not established under the pinned certificates. How depends on how its
-   SignerInfo names the signer (`sid`, RFC 5652 §5.3; both forms are allowed):
+8. `not_issued_by_pinned_tsa` — the token is not established under the pinned certificates. From 0.15.0 the check is
+   made with all of them and, when it fails and more than one is pinned, with each alone (and the signer certificate,
+   when that is pinned too): the order of the pins does not decide, and every check uses pinned certificates only. Pins
+   that hold any other PEM block are checked once, as openssl reads them: a `TRUSTED CERTIFICATE` block can carry a
+   refusal (`openssl x509 -addreject`), which must not be lost. So are pins of which openssl cannot load a block
+   (`openssl verify` exits 1 on them), or in which a `-----BEGIN` line does not start its line: each alone is tried only
+   when openssl reads the pins as those certificates and nothing else, and the order of pins checked once can still decide. No
+   link of the chain may be signed with MD5 or SHA-1 (`-auth_level 1`); the signature of a pinned certificate on which
+   the chain ends is no link. openssl goes up through the certificates the token carries before it stops at a pinned
+   TSA certificate: a pinned TSA certificate signed with MD5 or SHA-1 ends the chain only when the token does not
+   carry its issuer, and is refused when it does (measured on 2026-12-10, both forms of `sid`). How depends on how
+   its SignerInfo names the signer (`sid`, RFC 5652 §5.3; both forms are allowed):
    - **issuerAndSerialNumber**, each signing-certificate attribute listing one ESSCertID: `openssl ts -verify` against
-     the pinned certificates (`-partial_chain`, the pinned certificates also as `-untrusted`, validity at `genTime` with
+     the pinned certificates (`-auth_level 1`, `-partial_chain`, the pinned certificates also as `-untrusted`, validity at `genTime` with
      `-attime`) does not answer `Verification: OK`. A token whose signed attributes cannot be read here takes this route.
    - **issuerAndSerialNumber, a signing-certificate attribute listing more than one ESSCertID** (0.13.0, 18/11/2026):
      the checks (a) to (c) of the next form, on the signer certificate of step 7. OpenSSL's `ts -verify` asks every
@@ -157,7 +167,7 @@ reason, written to `fn.log`, and the function returns `False`:
      inclusion), which this package refuses; (b) the TSTInfo `tsa` field, when present: one
      GeneralName, a directoryName equal to the signer's subject, or equal to one of the names of the signer's
      subjectAltName (a directoryName compared as a name, another type with the same type and the same bytes, as
-     OpenSSL's `GENERAL_NAME_cmp`); (c) `openssl verify -purpose timestampsign -partial_chain -attime <genTime>
+     OpenSSL's `GENERAL_NAME_cmp`); (c) `openssl verify -auth_level 1 -purpose timestampsign -partial_chain -attime <genTime>
      -CAfile <pinned> -no-CApath -no-CAstore -untrusted <pinned and the token's certificates (a) allows> <signer
      certificate>`
      exits 0: the extended key usage timeStamping as OpenSSL's purpose reads it, the chain to a pinned certificate with
@@ -167,8 +177,10 @@ reason, written to `fn.log`, and the function returns `False`:
      (UTF8String, PrintableString, IA5String, VisibleString, T61String read as Latin-1, BMPString, UniversalString) is
      turned into UTF-8, white space at both ends removed, each run of white space made one space, ASCII letters
      lowercased; values of other types are compared as encoded; the same RDNs in the same order, each RDN the same
-     attributes in any order. An openssl that rejects one of these options as unknown (before 3.0, or not OpenSSL) did
-     not run the check: `TimeAnchorNotRun`, no verdict.
+     attributes in any order.
+
+   An openssl that rejects one of these options, in either form, as unknown (before 3.0, or not OpenSSL) did not run the
+   check: `TimeAnchorNotRun`, no verdict (`ts -verify` too from 0.15.0).
 
 9. `token_sha3_mismatch` — `token_sha3` is absent or not the SHA3-256 hex of the `token_b64` string.
 

@@ -7,7 +7,6 @@ Real documents: three release SBOMs kept in tests/data/real_release_sboms_202611
 the other measured documents (AGPL, GPL, MPL, EUPL licences, or not reproducible) are read from the network only when
 CRA_REAL_NET=1, by URL and sha256 (tests/data/real_release_sboms_20261118/NETWORK.tsv).
 Positive control: on c215a64 (before this code) this file fails (measured, CHANGELOG 0.13.0)."""
-import copy
 import gzip
 import hashlib
 import json

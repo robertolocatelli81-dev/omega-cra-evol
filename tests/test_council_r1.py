@@ -1,8 +1,7 @@
 """Findings of the pre-publication council (15/09/2026, independent AI reviewers 3 and 5; reviewers 1, 2 and 4 in round 2;
 the reviewers are numbered 1–5 as in the CHANGELOG: 1–4 from one provider, 5 from another).
 Each test was RED on the code as reviewed and is GREEN after the fix named in the test."""
-import json, os, shutil, sys, tempfile, unittest, uuid
-from datetime import datetime, timezone
+import json, os, shutil, sys, tempfile, unittest
 
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from omega_cra_evol.canonical import canonical_bytes, floatfree
@@ -10,7 +9,7 @@ from omega_cra_evol.ledger import Ledger
 from omega_cra_evol.locker import EvidenceLocker
 from omega_cra_evol.vuln import VulnerabilityRecord
 import functools
-from omega_cra_evol.srp_notice import SRPNotice as _SRPNotice, DryRunDrop
+from omega_cra_evol.srp_notice import SRPNotice as _SRPNotice
 # Pinned to the glossary of 25/09/2026 (snapshot enisa_srp_glossary_20260929, rules srp-notice/1): since 12/11/2026 a notice
 # is built by default under the glossary of 21/10/2026; these tests keep proving the 0.4.0-0.6.0 rules, which a notice
 # recorded then is still checked under (tests/test_srp_glossary_16.py covers the new glossary).

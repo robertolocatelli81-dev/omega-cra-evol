@@ -1,0 +1,111 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""spec/TIME_ANCHOR.md §5 step 8 (0.15.0): the order of the pinned certificates decides nothing, and no link of the TSA
+chain is signed with MD5 or SHA-1. Every case in both forms of `sid`. Positive control, measured on 0.14.0: a valid token
+was refused when another CA of the same name came first, and a TSA certificate signed with MD5 was accepted."""
+import base64
+import os
+import shutil
+import sys
+import tempfile
+import unittest
+from itertools import permutations
+from unittest import mock
+
+HERE = os.path.dirname(os.path.abspath(__file__))
+sys.path.insert(0, os.path.dirname(HERE))
+sys.path.insert(0, HERE)
+import test_time_anchor_key_id_20261117 as K  # noqa: E402
+from omega_cra_evol import time_anchor as TA  # noqa: E402
+from omega_cra_evol.longterm import LongTermEvidence, Signer  # noqa: E402
+
+NO_AKI = "[ no_aki ]\nextendedKeyUsage = critical,timeStamping\nbasicConstraints = CA:FALSE\nsubjectKeyIdentifier = hash\nauthorityKeyIdentifier = none\n"
+
+
+@K.NEEDS
+class PinsAndDigests(unittest.TestCase):
+    def setUp(self):
+        self.td = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, self.td, ignore_errors=True)
+
+    def lab(self, ext="v3_tsa", md="sha256", root_md="sha256", intermediate=None):
+        """a lab whose CA is always /CN=x-ca, with an RSA key (ECDSA has no MD5 identifier); `md` signs the TSA certificate,
+        `root_md` the CA certificate: by itself, or by the lab `intermediate`"""
+        lab = K.Lab(tempfile.mkdtemp(dir=self.td), "x")
+        j = lab.j
+        with open(j("ext.cnf"), "a") as f:
+            f.write(NO_AKI)
+        K._run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-keyout", j("ca.key"), "-out", j("ca.csr"), "-subj",
+               "/CN=x-ca" if intermediate is None else "/CN=x-sub", "-config", j("req.cnf"))
+        by = ("-signkey", j("ca.key")) if intermediate is None else ("-CA", intermediate.ca, "-CAkey", intermediate.j("ca.key"))
+        K._run("openssl", "x509", "-req", "-in", j("ca.csr"), *by, "-set_serial", "5", f"-{root_md}", "-days", "2",
+               "-extfile", j("ext.cnf"), "-extensions", "v3_ca", "-out", j("ca.crt"))
+        K._run("openssl", "x509", "-req", "-in", j("tsa.csr"), "-CA", j("ca.crt"), "-CAkey", j("ca.key"), "-set_serial", "7",
+               f"-{md}", "-days", "2", "-extfile", j("ext.cnf"), "-extensions", ext, "-out", j("tsa.crt"))
+        return lab
+
+    def records(self, lab):
+        """one chain of one record for each form of `sid`"""
+        for key_id in (False, True):
+            lte, s = LongTermEvidence(K.D), Signer("test-keyid")
+            tok = lab.token(lte.anchor_imprint(s, tsa_hash="sha256"))
+            lte.seal(s, None, ts_source="rfc3161", token_b64=base64.b64encode(lab.resign(tok) if key_id else tok).decode())
+            yield key_id, lte
+
+    def check(self, lab, pins, want):
+        for key_id, lte in self.records(lab):
+            for order in permutations(pins):
+                fn = TA.make_timestamp_trust_fn(lte, list(order))
+                self.assertEqual((fn(lte.records[0]), fn.log[-1]["reason"]),
+                                 (want, None if want else "not_issued_by_pinned_tsa"), (key_id, order, fn.log))
+
+    def test_every_order_of_pins_of_one_name(self):
+        for ext in ("v3_tsa", "no_aki"):
+            a, b, c = (self.lab(ext) for _ in range(3))
+            self.check(a, [a.ca, b.ca, c.ca], True)
+            self.check(a, [b.ca, c.ca], False)                            # the CA not pinned: refused as before
+            self.check(a, [a.j("tsa.crt"), b.ca], True)                  # the TSA certificate and a stranger
+
+    def test_md5_and_sha1_links(self):
+        for md in ("md5", "sha1"):
+            lab = self.lab(md=md)
+            self.check(lab, [lab.ca], False)
+            root = self.lab()
+            self.check(self.lab(root_md=md, intermediate=root), [root.ca], False)      # an intermediate only the token carries
+            lab = self.lab(root_md=md)
+            self.check(lab, [lab.ca], True)                              # the pinned root's signature on itself is no link
+        root = self.lab()
+        self.check(self.lab(intermediate=root), [root.ca], True)         # control: the same chain with SHA-256
+
+    def test_a_certificate_the_pins_reject_stays_rejected(self):
+        """a TRUSTED CERTIFICATE block with -addreject, or a block openssl cannot load, beside two certificates: no pin is
+        tried alone. Positive control, measured on 0c738ad: attested"""
+        root, other = self.lab(), self.lab()
+        lab = self.lab(intermediate=root)                                # the token carries the intermediate
+        K._run("openssl", "x509", "-in", lab.ca, "-addreject", "anyExtendedKeyUsage", "-trustout", "-out", lab.j("no.crt"))
+        pem = []
+        for p in (root.ca, other.ca, lab.j("no.crt")):
+            with open(p, "rb") as f:
+                pem.append(f.read())
+        good, no = pem[0] + pem[1], pem[2]
+        self.check(lab, [good], True)
+        for pins in (no + good, good + no, good + b"-----BEGIN X509 CRL-----\n!!!!\n-----END X509 CRL-----\n"):
+            self.check(lab, [pins], False)
+        # shaped as a certificate and not one for openssl; a certificate whose BEGIN line openssl does not see. Measured
+        # on 0.14.0: refused; on 11b0fde: attested
+        for pins in (good + b"-----BEGIN CERTIFICATE-----\nMAcwADAAAwEA\n-----END CERTIFICATE-----\n", b"# " + good):
+            self.check(lab, [pins], False)
+
+    def test_an_openssl_without_the_option_gives_no_verdict(self):
+        """`ts -verify` too (LibreSSL, the openssl of macOS): until 0.14.0 a refusal"""
+        # LibreSSL (apps.c), OpenSSL 3 and 4, OpenSSL 1.1.1 (apps/opt.c: "%s: Option unknown option -%s")
+        for err in ("unknown option '-auth_level'", "ts: Unknown option: -auth_level", "verify: Option unknown option -no-CAstore"):
+            p = mock.Mock(returncode=1, stdout=b"", stderr=err.encode() + b"\n")
+            with mock.patch.object(TA.subprocess, "run", return_value=p), self.assertRaises(TA.TimeAnchorNotRun):
+                TA._openssl(["ts", "-verify"], 5)
+            p.stderr = b"Status info: " + p.stderr                       # the same words inside a token's text: an answer
+            with mock.patch.object(TA.subprocess, "run", return_value=p):
+                self.assertEqual(TA._openssl(["ts", "-verify"], 5).returncode, 1)
+
+
+if __name__ == "__main__":
+    unittest.main()

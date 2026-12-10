@@ -21,10 +21,11 @@ import base64
 import binascii
 import hashlib
 import os
+import re
 import shutil
 import subprocess  # nosec B404 - openssl only, fixed arguments, no shell
 import tempfile
-from typing import Any, Callable, Dict, List, Optional, Sequence, Union
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Union
 
 from .kms import _SECRET_ENV
 from .longterm import ANCHOR, LongTermEvidence
@@ -127,6 +128,10 @@ def _openssl(args: List[str], timeout: float) -> subprocess.CompletedProcess:
         raise TimeAnchorNotRun(f"cannot run openssl here: {e}") from None
     if p.returncode < 0:
         raise TimeAnchorNotRun(f"openssl ended by signal {-p.returncode}")
+    # its usage error, the first words on stderr: a token's own text can only come later
+    if re.match(rb"(?:[a-z0-9]+: )?(?:Option )?[Uu]nknown option\b", p.stderr or b""):
+        raise TimeAnchorNotRun(f"this openssl does not know an option of `{args[0]}` (OpenSSL 3.0 or later is needed): "
+                               + p.stderr.decode("utf-8", "replace").strip()[:160])
     return p
 
 
@@ -491,15 +496,28 @@ def _key_id_anchor(token_der: bytes, signer_der: bytes, pins_pem: bytes, at: int
                        (up, pins_pem + b"".join(_pem(c) for c in token_certs if allowed is None or c in allowed))):
         with open(path, "wb") as f:
             f.write(data)
-    p = _openssl(["verify", "-purpose", "timestampsign", "-partial_chain", "-attime", str(at), "-CAfile", cp,
+    p = _openssl(["verify", "-auth_level", "1", "-purpose", "timestampsign", "-partial_chain", "-attime", str(at), "-CAfile", cp,
                   "-no-CApath", "-no-CAstore", "-untrusted", up, sp], timeout)
     err = (p.stderr or b"") + (p.stdout or b"")
-    if p.returncode != 0 and b"nknown option" in err:
-        raise TimeAnchorNotRun("this openssl does not know an option of `verify` (OpenSSL 3.0 or later is needed): "
-                               + err.decode("utf-8", "replace").strip()[-160:])
     if p.returncode != 0:
         return (err.decode("utf-8", "replace").strip() or "openssl verify refused the signer certificate")[-200:]
     return None
+
+
+def _pin_sets(pins: bytes, signer_der: bytes, loads: Callable[[], bool] = lambda: True) -> Iterator[bytes]:
+    """spec §5 step 8 (0.15.0): the pinned certificates, then each one alone (with the signer certificate, when that is
+    pinned: the token may not carry it). openssl builds the chain on one certificate of the issuer's name and goes no
+    further when another key of that name signed, and which one it takes is not the order given on every system; a chain
+    ends at one pinned certificate, and no set holds one the caller did not pin"""
+    yield pins
+    ders = _pem_ders(pins)
+    # only when openssl reads the pins as these certificates and nothing else: a TRUSTED CERTIFICATE block can reject one
+    # (x509 -addreject), and alone none would; a BEGIN line that does not start its line is no block for openssl; and a
+    # block it cannot load (`loads`) makes it refuse the whole file
+    if len(ders) > 1 and pins.count(b"-----BEGIN") == len(ders) == len(
+            re.findall(rb"(?m)^-----BEGIN CERTIFICATE-----[ \t\r]*$", pins)) and loads():
+        for c in ders:
+            yield _pem(c) + (_pem(signer_der) if signer_der in ders and signer_der != c else b"")
 
 
 def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str, bytes]],
@@ -571,21 +589,32 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
             at = int(gen_time_seconds(gen))
             # §5 step 8: subjectKeyIdentifier, which openssl ts cannot read; more than one ESSCertID (0.13.0), where
             # openssl ts asks every ESSCertID to be in the chain it built, which RFC 2634 §5.4 / RFC 5035 do not ask
-            if _signer_named_by_key_id(der) or _ess_lists_more_than_one(der):
-                signer = []
-                if os.path.isfile(sp):
-                    with open(sp, "rb") as f:
-                        signer = [_pem_block_der(bl) for bl in f.read().split(b"-----BEGIN CERTIFICATE-----")[1:]]
-                if len(signer) != 1 or not _is_certificate_der(signer[0]):
-                    return no("not_issued_by_pinned_tsa", f"signer certificate not read ({len(signer)} written by openssl)")
-                why = _key_id_anchor(der, signer[0], pins, at, d, timeout)
-                if why is not None:
-                    return no("not_issued_by_pinned_tsa", why)
+            with open(sp, "rb") as f:
+                signer = [_pem_block_der(bl) for bl in f.read().split(b"-----BEGIN CERTIFICATE-----")[1:]]
+            if len(signer) != 1 or not _is_certificate_der(signer[0]):
+                return no("not_issued_by_pinned_tsa", f"signer certificate not read ({len(signer)} written by openssl)")
+            one_by_one = _signer_named_by_key_id(der) or _ess_lists_more_than_one(der)
+            first, gp = None, os.path.join(d, "pins_given.pem")
+            with open(gp, "wb") as f:
+                f.write(pins)
+            # `openssl verify` exits 1 when it cannot load -CAfile; 0 and 2 are its answers
+            for some in _pin_sets(pins, signer[0], lambda: _openssl(["verify", "-partial_chain", "-CAfile", gp, gp],
+                                                                    timeout).returncode in (0, 2)):
+                if one_by_one:
+                    why = _key_id_anchor(der, signer[0], some, at, d, timeout)
+                else:
+                    with open(cp, "wb") as f:
+                        f.write(some)
+                    # -auth_level 1: no link of the chain signed with MD5 or SHA-1 (spec §5 step 8, 0.15.0)
+                    p = _openssl(["ts", "-verify", "-auth_level", "1", "-token_in", "-in", tp, "-digest", hashed.hex(),
+                                  "-CAfile", cp, "-untrusted", cp, "-partial_chain", "-attime", str(at)], timeout)
+                    ok = p.returncode == 0 and b"Verification: OK" in (p.stdout or b"").splitlines()
+                    why = None if ok else (p.stderr or b"").decode("utf-8", "replace").strip()[-200:]
+                if why is None:
+                    break
+                first = why if first is None else first
             else:
-                p = _openssl(["ts", "-verify", "-token_in", "-in", tp, "-digest", hashed.hex(), "-CAfile", cp,
-                              "-untrusted", cp, "-partial_chain", "-attime", str(at)], timeout)
-                if p.returncode != 0 or b"Verification: OK" not in (p.stdout or b"").splitlines():
-                    return no("not_issued_by_pinned_tsa", (p.stderr or b"").decode("utf-8", "replace").strip()[-200:])
+                return no("not_issued_by_pinned_tsa", first)
         finally:
             shutil.rmtree(d, ignore_errors=True)
         if rec.get("token_sha3") != hashlib.sha3_256(tok.encode("ascii")).hexdigest():   # NEMESIS 15/11/2026: the

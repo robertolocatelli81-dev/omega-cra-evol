@@ -351,7 +351,6 @@ def _locker(a) -> EvidenceLocker:
 
 def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
     """spec/TIME_ANCHOR.md §10"""
-    from .ledger import Ledger
     from .time_anchor import TimeAnchorNotRun, _pins_pem, make_timestamp_trust_fn
     from .vuln import parse_utc
     if a.pack_sha3 is not None and not re.fullmatch(r"[0-9a-f]{64}", a.pack_sha3):

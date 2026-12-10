@@ -3,7 +3,6 @@
 """Closed schema (2026-10-10): a key nobody defined — in the signature sidecar, at the pack's top level, at a ledger entry's
 top level — is a named FAIL, never a silent pass. Each case is built from examples/self_evidence in a temporary directory
 (removed at the end); the intact copy is the positive control (trusted-signed)."""
-import copy
 import importlib
 import json
 import os

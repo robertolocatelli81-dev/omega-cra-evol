@@ -4,7 +4,7 @@ working path of the machine they were generated on (a user's home directory unde
 neutral directory; this test keeps it that way: no file of the repository may carry a path under a home directory or
 a machine-specific scratch path. The one absolute path allowed is the neutral sample directory the fixtures were
 scanned from. Positive control: a file with such a path must be reported by the same function. The forbidden strings are assembled at run time so that this file carries none of them."""
-import os, re, sys, tempfile, unittest
+import os, re, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 SKIP_DIRS = {".git", "__pycache__", "node_modules", "target", ".pytest_cache", "build", "dist"}

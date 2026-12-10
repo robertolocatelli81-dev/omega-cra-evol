@@ -36,8 +36,8 @@ from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
 from .ledger import parse_line, read_regular
-from .outputs import OutputNotWritten, commit_tmp, write_tmp
-from .srp_notice import (CURRENT_GLOSSARY, PEC_OPTIONS, RULE9_STAGES, STAGES, DryRunDrop, SourcedSRPNotice,
+from .outputs import commit_tmp, write_tmp
+from .srp_notice import (PEC_OPTIONS, RULE9_STAGES, STAGES, DryRunDrop, SourcedSRPNotice,
                          _DATETIME_FORMATS, _present, _type_ok, check_datetime, schema)
 from .vuln import VulnerabilityRecord, parse_utc
 

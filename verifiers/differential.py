@@ -465,7 +465,7 @@ def cases(base):
         build(d, sign=True); return {"raw_args": ["--trust-store"]}
     case("cli_trust_store_flag_without_value", trust_flag_no_value, cli=True)
     def side_signed_over(d, mutate):   # sidecar signed by the real key over a payload whose field is missing / null / not an instant
-        from omega_cra_evol.signing import signed_payload, pack_digest, canonical_bytes
+        from omega_cra_evol.signing import pack_digest, canonical_bytes
         keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key")); sk, pk = key
         lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "prodotto-ü", "1", tip_key=key)
         lk.record_vulnerability(VulnerabilityRecord("prodotto-ü", "CVE-2026-1", True, AW)); pack = os.path.join(d, "p.json"); lk.evidence_pack(pack)
@@ -766,7 +766,7 @@ def cases(base):
         case("core_bad_type_" + nm, lambda d, put=put, bad=bad: core(d, put=put, why="bad_type:" + bad))
     case("core_missing_ts_bad_type_data", lambda d: core(d, drop=("ts",), put={"data": []}, why="missing_field:ts; bad_type:data"))
     def core_after_break(d):   # the detail starts with the FIRST broken entry: a byte of entry 0 changed, then an entry without ts
-        x = core(d, drop=("ts",), why="x"); lp = os.path.join(d, "l.jsonl"); ls = open(lp, encoding="utf-8").read().split("\n")
+        core(d, drop=("ts",), why="x"); lp = os.path.join(d, "l.jsonl"); ls = open(lp, encoding="utf-8").read().split("\n")
         ls[0] = ls[0].replace('"kind":"', '"kind":"X', 1); open(lp, "w", encoding="utf-8").write("\n".join(ls))
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["ledger-chain"],
                            "detail_start": ("ledger-chain", "entry 0: self_hash mismatch")}}
