@@ -139,7 +139,7 @@ _USAGE = re.compile(rb"(?:(?:WARNING: can't open config file|ERROR: ld\.so): [^\
                     rb"(?:(?:[a-z0-9]+: )?(?:(?:Option )?[Uu]nknown option|Unrecognized flag)\b|usage:)")
 
 
-def _no_verdict(args: List[str], rc: int, out, err) -> Optional[str]:
+def _no_verdict(args: List[str], rc: int, out: Optional[bytes], err: Optional[bytes]) -> Optional[str]:
     """spec/TIME_ANCHOR.md §5: why an openssl that ended with an exit code checked nothing, or None when it answered. Exit 0 is no acceptance
     without the words: LibreSSL 4.4.1 with OPENSSL_CONF on the configuration of OpenSSL 3 does nothing and exits 0 for
     every command (omega-nucleo-comune 0.3.0, rule "A check by openssl")."""
