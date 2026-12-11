@@ -1,9 +1,9 @@
 # Signature algorithms of a long-term seal record (2026-12-11)
 
-Status: normative for `omega_cra_evol.longterm`, `cra seal` and `cra verify-seal` from 0.16.0. Written before the code.
+Status: normative for `omega_cra_evol.longterm`, `cra seal` and `cra verify-seal` from 0.15.0. Written before the code.
 
 A seal record (`format: "CRA-LTA-1"`, unchanged) names its signature algorithm in `alg`; `pub` and `sig` are lower-case
-hex. Up to 0.15.0 the package had one algorithm, `ed25519`, which its default policy stops trusting at
+hex. Up to 0.14.0 the package had one algorithm, `ed25519`, which its default policy stops trusting at
 2036-01-01T00:00:00Z (NIST IR 8547, `spec/LEGAL_BASIS.md`): inside the ten years of a seal made today.
 
 1. **`ed25519`** — unchanged: `pub` 32 bytes, `sig` 64 bytes, over the 32-byte digest of the record
@@ -23,7 +23,7 @@ hex. Up to 0.15.0 the package had one algorithm, `ed25519`, which its default po
 5. **A signature that cannot be checked here is not an invalid one.** Without the `cryptography` package, or with one that
    has no ML-DSA (before 48, or built on a library without it), the record's reason is `record <i>: signature not checked here (…)`
    and the result carries `signatures_not_checked`, the list of those records; `ok` is false. `cra verify-seal` exits 74
-   when that is all that is missing, 1 when something that was checked fails. Until 0.15.0 the reason was
+   when that is all that is missing, 1 when something that was checked fails. Until 0.14.0 the reason was
    `invalid signature (chain tampered)`, also for an intact seal (measured on 2026-12-11), and the exit was 1.
 
 Not done: the JavaScript, Go and Rust verifiers of this repository do not read seals, with any algorithm.

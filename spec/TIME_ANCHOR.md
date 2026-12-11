@@ -278,7 +278,7 @@ reads the ledger once and records nothing.
    RFC 3161 token under `--tsa-cert`): that is exit 1, as with openssl. The note a renewal chain gets when its times
    are not verified ("rests on UNVERIFIED timestamps") is what "not checked" already says, not such a failure: a
    renewed chain whose tokens could not be checked here is exit 74. Exit 2:
-   usage (a `--tsa-cert` that is not a PEM certificate, a `--sealer-pubkey` that is not 64 lower-case hex characters, or 4098 for a composite key since 0.16.0). Since 0.16.0
+   usage (a `--tsa-cert` that is not a PEM certificate, a `--sealer-pubkey` that is not 64 lower-case hex characters, or 4098 for a composite key since 0.15.0). Since 0.15.0
    exit 74 also when all that is missing is the library that checks a signature (`spec/SEAL_ALGORITHMS.md` §5).
 
 Not done: `cra verify <pack>` still has no seal layer (its layers and exit codes are a published contract; the seal is

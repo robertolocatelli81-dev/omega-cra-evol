@@ -106,7 +106,7 @@ def _ed_verify(pub_hex: str, sig_hex: str, msg: bytes) -> Optional[bool]:
     from .signing import weak_ed25519_key
     try:
         if not re.fullmatch(r"[0-9a-f]{64}", pub_hex) or not re.fullmatch(r"[0-9a-f]{128}", sig_hex):
-            return False          # spec/SEAL_ALGORITHMS.md: lower-case hex, one spelling (0.16.0)
+            return False          # spec/SEAL_ALGORITHMS.md: lower-case hex, one spelling (0.15.0)
         if weak_ed25519_key(pub_hex):
             return False
         try:

@@ -39,7 +39,7 @@ def cra(d, *args, without=False, path=None):
 @unittest.skipUnless(HAVE_CRYPTO, "a seal is signed: cryptography needed")
 class NotChecked(unittest.TestCase):
     def test_intact_ed25519_seal_without_the_library(self):
-        """0.15.0: "invalid signature (chain tampered)" and exit 1"""
+        """Until 0.14.0: "invalid signature (chain tampered)" and exit 1"""
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1"]
