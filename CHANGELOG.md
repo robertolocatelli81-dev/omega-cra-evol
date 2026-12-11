@@ -53,8 +53,11 @@
   `cra seal` never wrote one.
 - **A verdict changes:** a field no release ever wrote, in a seal or in one of its records, or another `format`, was accepted without a
   word (measured on 0.14.0); it is now a failure, and a `--renew` file with a repeated key is refused (`spec/SEAL_ALGORITHMS.md` §6).
+  So was a known field with a value `cra seal` never writes (`t` of `nan`, a `ts_source` or an `anchor` of another name).
+- **Fixed:** `cra seal --renew F` with `null`, `{}`, `[]` or a seal without records in F made a new chain of one record, exit 0, which
+  `cra verify-seal` then read in place of the seal to renew (measured on 0.14.0). It is now refused, and nothing is recorded.
 - 0.14.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).
-- `tests/test_seal_composite_20261211.py`, 21 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
+- `tests/test_seal_composite_20261211.py`, 24 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
   0.32.0 (same author and license; the differences are listed in it). Of RFC 10073's Appendix E this repository holds
   the test of `id-MLDSA65-ECDSA-P384-SHA512`, the algorithm of a seal (`tests/data/rfc10073_appendix_e_p384.json`), verified
   with and without context at each run; the module verifies the three signatures of the appendix that it knows

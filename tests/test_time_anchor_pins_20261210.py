@@ -174,6 +174,22 @@ class PinsAndDigests(unittest.TestCase):
         if os.name != "nt":
             self.assertIn("exit 127", TA._no_verdict(["ts", "-verify"], 127, b"", b"error while loading shared libraries"))
 
+    def test_no_verdict_case_by_case(self):
+        """a refusal keeps being one; what checked nothing is none, also for `cms` and `verify` that end with an exit of refusal"""
+        conf, so = b"Error configuring OpenSSL\n1:error\n", b"ERROR: ld.so: object 'x' cannot be preloaded: ignored.\n"
+        for args, code, out, err, none in (
+                (["cms", "-verify"], 1, b"", conf, True), (["verify"], 2, b"", b"x: " + conf, False),
+                (["cms", "-verify"], 4, b"", b"CMS Verification failure\n", False), (["verify"], 2, b"", b"error a.pem: verification failed\n", False),
+                (["cms", "-verify"], 126, b"", b"", os.name != "nt"), (["verify"], 127, b"", b"", os.name != "nt"),
+                (["verify"], 1, b"", so + b"usage: verify\n", True), (["verify"], 0, b"a.pem: OK\n", b"unknown option -x\n", False),
+                (["verify"], 0, b"a.pem: OK\r\n", b"", False), (["verify"], 0, b"", b"a.pem: OK\n", True),
+                (["cms", "-verify"], 0, b"", b"CMS Verification successful\n", False), (["cms", "-verify"], 0, b"", b"", True),
+                (["ts", "-verify"], 1, b"", b"Verification: FAILED\n", False), (["ts", "-verify"], 1, b"", b"no config\n", True)):
+            with self.subTest(args=args, code=code, out=out, err=err):
+                self.assertEqual(TA._no_verdict(args, code, out, err) is not None, none)
+        with mock.patch.object(TA.os, "name", "nt"):
+            self.assertIsNone(TA._no_verdict(["verify"], 127, b"", b""))
+
     def test_an_openssl_that_crashes_gives_no_verdict(self):
         for code, system, crash in ((-11, "posix", True), (0xC0000005, "nt", True), (0xC0000005, "posix", False), (1, "nt", False)):
             p = mock.Mock(returncode=code, stdout=b"Verification: FAILED\n", stderr=b"")

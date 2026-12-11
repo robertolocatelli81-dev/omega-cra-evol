@@ -22,6 +22,9 @@ hex. Up to 0.14.0 the package had one algorithm, `ed25519`, which its default po
    signature of the chain tip and of a pack stay Ed25519.
 4. **Renewal.** `cra seal --renew <previous seal> --seal-key <composite key>` adds a composite record over an `ed25519` one: the new
    signature covers the whole chain before it.
+   As before 0.15.0, a chain of more than one record is `ok` only when the time of each record is verified: `cra seal --renew` and
+   `cra verify-seal` exit 1 ("rests on UNVERIFIED timestamps") unless every record, the first too, has an RFC 3161 token
+   (`--ts-source rfc3161`) and `--tsa-cert` pins its TSA.
 5. **A signature that cannot be checked here is not an invalid one.** Without the `cryptography` package, or with one that
    has no ML-DSA (before 48, or built on a library without it), the record's reason is `record <i>: signature not checked here (…)`
    and the result carries `signatures_not_checked`, the list of those records; `ok` is false. `cra verify-seal` exits 74
@@ -32,6 +35,10 @@ hex. Up to 0.14.0 the package had one algorithm, `ed25519`, which its default po
    are all that any release since 0.1.0 wrote. From 0.15.0 any other field of a record, signed or not, is a reason of failure
    (`record <i>: field not in the closed record: …`); any other field or format of the seal is a malformed seal
    (`ValueError`; exit 1 of `cra verify-seal`), also for `cra seal --renew`, whose file may not repeat a key. Until
-   0.14.0 they were accepted without a word.
+   0.14.0 they were accepted without a word. So is, from 0.15.0, a known field with a value that `seal` never writes
+   (`record <i>: value not of the closed record: …`): `t` other than Python's `repr` of a finite float, `ts_source` other than
+   `asserted`, `ots`, `rfc3161`, an `ots` or `rfc3161` record without `token_b64`, `anchor` other than
+   `cra-lta-time-anchor/1`, `ephemeral_key` not a boolean, `rehash` or `token_b64` not a string. An absent `ts_source`,
+   `ephemeral_key`, `rehash` or `hash` is read as before. `cra seal --renew` refuses a file that holds no record to renew.
 
 Not done: the JavaScript, Go and Rust verifiers of this repository do not read seals, with any algorithm.

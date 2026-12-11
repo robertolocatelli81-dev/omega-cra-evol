@@ -807,7 +807,9 @@ def _main(argv: List[str] = None) -> int:
             # of a composite also its parts: the ML-DSA seed, the ECPrivateKey, the P-384 scalar in it (bytes 39 to 86)
             _refuse_if_argv_holds(seed, *((seed[:32], seed[32:], seed[39:87]) if alg == SEAL_COMPOSITE else ()))
         lk = _locker(a)
-        prev = _load_json(a.renew) if a.renew else None
+        prev = _load_json(a.renew) if a.renew is not None else None
+        if a.renew is not None and not isinstance(prev, dict):   # null would make a new chain, not a renewal
+            raise ValueError("seal --renew: the file is not a seal (a JSON object)")
         if a.seal_key is None:
             key = lk.tip_key
         from .rfc3161_token import TokenRefused

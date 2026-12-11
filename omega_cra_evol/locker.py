@@ -448,7 +448,9 @@ class EvidenceLocker:
                            and e["data"].get("anchored_pack_sha3") == pack_sha3 for e in self.ledger.entries())
             if not anchored:
                 raise ValueError("digest is not anchored in this ledger (write the pack first, or pass external_digest=True for a foreign digest)")
-        lte = LongTermEvidence.from_dict(previous) if previous else LongTermEvidence(evidence_digest=pack_sha3)
+        lte = LongTermEvidence.from_dict(previous) if previous is not None else LongTermEvidence(evidence_digest=pack_sha3)
+        if previous is not None and not lte.records:   # it would be a new chain that says it renews one
+            raise ValueError("previous seal has no record: nothing to renew")
         if lte.evidence_digest != pack_sha3:
             raise ValueError("previous seal is over a different digest")
         return lte

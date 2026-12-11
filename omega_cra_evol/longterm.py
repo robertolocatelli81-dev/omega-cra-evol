@@ -27,6 +27,7 @@ __all__ = [
 import base64
 import hashlib
 import json
+import math
 import re
 from dataclasses import dataclass, field
 from fractions import Fraction
@@ -43,7 +44,21 @@ DEFAULT_HASH = "sha3-256"
 ANCHOR = "cra-lta-time-anchor/1"
 ANCHOR_OWN = ("alg", "anchor", "ephemeral_key", "hash", "pub", "rehash", "ts_source")   # §2: the fields before the token
 _RECORD_FIELDS = frozenset(ANCHOR_OWN + ("sig", "t", "token_b64", "token_sha3"))   # spec/SEAL_ALGORITHMS.md §6
+TS_SOURCES = ("asserted", "ots", "rfc3161")
 ANCHOR_HASHES: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {"sha256": hashlib.sha256, "sha3-256": hashlib.sha3_256}
+
+
+def _odd_values(rec: Dict[str, Any]) -> List[str]:
+    """spec/SEAL_ALGORITHMS.md §6: the fields of a record (its `t` read by float()) whose value `seal` never writes; an
+    absent field is none"""
+    t, tok, source = float(rec["t"]), rec.get("token_b64"), rec.get("ts_source", "asserted")
+    fine = {"anchor": rec.get("anchor", ANCHOR) == ANCHOR,
+            "ephemeral_key": isinstance(rec.get("ephemeral_key", False), bool),
+            "rehash": isinstance(rec.get("rehash", ""), str),
+            "t": math.isfinite(t) and rec["t"] == repr(t),
+            "token_b64": isinstance(tok, str) or ("token_b64" not in rec and source not in ("ots", "rfc3161")),
+            "ts_source": source in TS_SOURCES}
+    return sorted(k for k, ok in fine.items() if not ok)
 
 
 def _exact_gen_time(rec: Any) -> Optional[Fraction]:
@@ -315,6 +330,9 @@ class LongTermEvidence:
             odd = sorted(str(k) for k in rec if k not in _RECORD_FIELDS)
             if odd:
                 reasons.append(f"record {i}: field not in the closed record: {odd!r}"[:240])
+            odd = _odd_values(rec)
+            if odd:
+                reasons.append(f"record {i}: value not of the closed record: {odd!r}")
         unchecked: List[int] = []
         for i, rec in enumerate(self.records):
             if rec["alg"] not in REGISTRY:

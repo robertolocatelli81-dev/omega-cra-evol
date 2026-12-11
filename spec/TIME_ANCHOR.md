@@ -211,6 +211,10 @@ Revocation of the TSA certificate (no CRL or OCSP is fetched); the TSA's `accura
 TSA's own trust after its certificate expires (a later record of the chain, made before that, is the renewal). The
 verifier reads `genTime`; it does not compare it with a clock.
 
+An openssl that reads its configuration, and whose configuration leaves it without the algorithms of the token (no default
+provider), answers with a refusal: a valid token is then `signature_invalid`, not a check not run (measured on 2026-12-11
+with OpenSSL 3.0.22 and `OPENSSL_CONF` activating the base provider alone).
+
 Qualified electronic time stamps: under Commission Implementing Regulation (EU) 2025/1929 (OJ L, 30.9.2025, in force
 from 20 October 2025; Annex, adaptation of ETSI EN 319 422 clause 9.1, "Regulation compliance statement"), a token the
 TSA declares a qualified electronic time stamp contains one qcStatements extension (RFC 3739 §3.2.6), not critical,

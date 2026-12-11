@@ -10,6 +10,7 @@ import shutil
 import subprocess
 import sys
 import tempfile
+import time
 import unittest
 from unittest import mock
 
@@ -151,6 +152,34 @@ class Composite(unittest.TestCase):
             with self.assertRaisesRegex(RuntimeError, "cryptography>=48"):
                 L.LongTermEvidence(D).seal(L.Signer(L.SEAL_COMPOSITE, key=self.key), T)
         self.assertFalse(os.path.exists(p))
+
+    @unittest.skipUnless(HAVE_OPENSSL, "needs openssl (the local TSA)")
+    def test_renewal_from_the_command_line(self):
+        """spec §4: an Ed25519 seal renewed with a composite key is `ok` when both records have a verified token, not without"""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1", "--tip-key", "tip.key"]
+        self.assertEqual(cra(d, "keygen", "tip.key").returncode, 0)
+        self.assertEqual(cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "seal.key").returncode, 0)
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        tsa = LocalTsa(os.path.join(d, "tsa"))
+        first = ["seal", *base, "--pack-sha3", ps]
+        renewal = [*first, "--seal-key", "seal.key", "--renew", "s1.json"]
+        for step in (first, renewal):
+            time.sleep(1.1)                                                     # genTime of the test TSA has whole seconds
+            token = tsa.token(json.loads(cra(d, *step, "--print-imprint").stdout)["imprint_hex"])
+            r = cra(d, *step, "--ts-source", "rfc3161", "--tsa-cert", tsa.ca, "--token-b64", token)
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            with open(os.path.join(d, "s1.json"), "w", encoding="utf-8") as f:
+                json.dump(json.loads(r.stdout)["seal"], f)
+        check = ["verify-seal", "--ledger", "l.jsonl"]
+        r = cra(d, *check, "--tsa-cert", tsa.ca, "--at", "2040-01-01T00:00:00Z")
+        v = json.loads(r.stdout)["seals"][0]["verify"]
+        self.assertEqual((r.returncode, v["algorithms"], v["temporal_trust"]), (0, ["ed25519", L.SEAL_COMPOSITE], "verified"), r.stdout)
+        r = cra(d, *check)
+        self.assertEqual(r.returncode, 1)
+        self.assertIn("UNVERIFIED timestamps", r.stdout)
 
     def test_command_line(self):
         d = tempfile.mkdtemp()
@@ -427,6 +456,46 @@ class Composite(unittest.TestCase):
                 self.assertEqual(cli._load_json(os.path.join(d, "prev.json")), {"a": 1})
             else:
                 self.assertRaises(ValueError, cli._load_json, os.path.join(d, "prev.json"))
+
+    def test_closed_values(self):
+        """spec/SEAL_ALGORITHMS.md §6: a known field with a value `seal` never writes, signed by the sealer. Positive
+        control: on 0.14.0 and on ed64b11 each of these verified"""
+        def why(**change):
+            one, s = L.LongTermEvidence(D), L.Signer("ed25519")
+            rec = {k: v for k, v in {**one.seal(s, T), **change}.items() if k != "sig" and v is not None}
+            rec["sig"] = s.sign(one._msg(0, rec, rec["hash"]))
+            return L.LongTermEvidence(D, [rec]).verify(T + 1)["reasons"]
+        self.assertEqual(why(), [])
+        for absent in ("ts_source", "ephemeral_key", "rehash"):
+            self.assertEqual(why(**{absent: None}), [])
+        self.assertEqual(why(ts_source="ots", token_b64="AAAA"), [])
+        for k, values in (("t", ("nan", "inf", "-inf", "1_0.0", " 1.0", "10", "1e400")), ("ts_source", ("foo", ["asserted"], 1)),
+                          ("token_b64", (7, ["x"])), ("anchor", ("cra-lta-time-anchor/2", 1)), ("ephemeral_key", ("no", 0)), ("rehash", (5, ["x"]))):
+            for v in values:
+                self.assertEqual(why(**{k: v}), [f"record 0: value not of the closed record: [{k!r}]"], v)
+        for source in ("ots", "rfc3161"):
+            self.assertEqual(why(ts_source=source), ["record 0: value not of the closed record: ['token_b64']"])
+
+    def test_renew_needs_a_seal_to_renew(self):
+        """until 0.14.0 a --renew file with null, {}, [] or a seal without records made a new chain of one record, exit 0"""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1"]
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        seal = json.loads(cra(d, "seal", *base, "--pack-sha3", ps).stdout)["seal"]
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            before = f.read()
+        for prev in (None, {}, [], "", 0, False, [seal], {**seal, "records": []}, {"evidence_digest": ps}):
+            with open(os.path.join(d, "prev.json"), "w", encoding="ascii") as f:
+                json.dump(prev, f)
+            self.assertEqual(cra(d, "seal", *base, "--pack-sha3", ps, "--renew", "prev.json").returncode, 1, prev)
+        self.assertNotEqual(cra(d, "seal", *base, "--pack-sha3", ps, "--renew", "").returncode, 0)
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            self.assertEqual(f.read(), before)
+        with open(os.path.join(d, "prev.json"), "w", encoding="ascii") as f:
+            json.dump(seal, f)
+        self.assertEqual(len(json.loads(cra(d, "seal", *base, "--pack-sha3", ps, "--renew", "prev.json").stdout)["seal"]["records"]), 2)
 
 
 if __name__ == "__main__":
