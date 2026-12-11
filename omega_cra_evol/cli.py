@@ -797,10 +797,8 @@ def _main(argv: List[str] = None) -> int:
         _refuse_if_argv_holds(_seed_of(key))
         _p(sign_pack(a.pack, key, a.signer_id)); return 0
     if a.cmd == "seal":
-        lk = _locker(a)
-        prev = _load_json(a.renew) if a.renew else None
-        alg, key = "ed25519", lk.tip_key
-        if a.seal_key is not None:
+        alg, key = "ed25519", None
+        if a.seal_key is not None:   # before the ledger's folder is made and --renew is read: a refusal writes nothing
             try:
                 alg, key = load_seal_key(a.seal_key)
             except (ValueError, OSError, RuntimeError) as e:   # RuntimeError: no ML-DSA here
@@ -808,6 +806,10 @@ def _main(argv: List[str] = None) -> int:
             seed = _seed_of(key)
             # of a composite also its parts: the ML-DSA seed, the ECPrivateKey, the P-384 scalar in it (bytes 39 to 86)
             _refuse_if_argv_holds(seed, *((seed[:32], seed[32:], seed[39:87]) if alg == SEAL_COMPOSITE else ()))
+        lk = _locker(a)
+        prev = _load_json(a.renew) if a.renew else None
+        if a.seal_key is None:
+            key = lk.tip_key
         from .rfc3161_token import TokenRefused
         if a.print_imprint:
             if a.tip_key is None and a.seal_key is None:

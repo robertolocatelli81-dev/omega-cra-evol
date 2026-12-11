@@ -126,8 +126,8 @@ def _openssl(args: List[str], timeout: float) -> subprocess.CompletedProcess:
         raise TimeAnchorNotRun(f"openssl did not answer within {timeout} s") from None
     except OSError as e:
         raise TimeAnchorNotRun(f"cannot run openssl here: {e}") from None
-    if p.returncode < 0:
-        raise TimeAnchorNotRun(f"openssl ended by signal {-p.returncode}")
+    if p.returncode < 0 or (os.name == "nt" and p.returncode >= 0xC0000000):   # on Windows a crash is an NTSTATUS exit code
+        raise TimeAnchorNotRun(f"openssl ended by a crash ({p.returncode})")
     # its usage error, the first words on stderr: a token's own text can only come later
     if re.match(rb"(?:[a-z0-9]+: )?(?:(?:Option )?[Uu]nknown option|Unrecognized flag)\b", p.stderr or b""):
         raise TimeAnchorNotRun(f"this openssl does not know an option of `{args[0]}` (OpenSSL 3.0 or later is needed): "

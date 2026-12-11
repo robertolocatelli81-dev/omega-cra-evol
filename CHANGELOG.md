@@ -23,12 +23,12 @@
 - An openssl that does not know an option of `ts -verify` (LibreSSL, OpenSSL 1.1.1) is a check not run
   (`TimeAnchorNotRun`), as it was for `verify`. OpenSSL 1.1.1 accepts a SHA-1 signature at `-auth_level 1` (measured
   with 1.1.1w), so `ts -verify` also gets `-propquery ""`, which only OpenSSL 3.0 or later knows and which changes
-  nothing there: with 1.1.1 no token is attested.
+  nothing there: with 1.1.1 no token is attested. So is an openssl that crashes on Windows, where no signal ends it.
 - OpenSSL as AlmaLinux and Fedora package it (Red Hat's crypto-policies) lets the system's policy allow SHA-1: after `update-crypto-policies --set LEGACY` on AlmaLinux
   9.9 (OpenSSL 3.5.9), and by default on Fedora 40 (3.2.4), a certificate signed with SHA-1 is still accepted; one signed
   with MD5 is refused there too (measured on 2026-12-11).
 - The first two change verdicts, hence a minor version. `tests/test_time_anchor_pins_20261210.py`, in both forms of `sid`: red on
-  0.14.0, green with OpenSSL 3.0.22 and 4.1.0. The format and the closed list of reasons do not change.
+  0.14.0, green with OpenSSL 3.0.22 and 4.1.0. The format of a time anchor and its closed list of reasons do not change.
 - **CI.** Also on Linux and Windows on ARM64, macOS 15 and macOS on Intel, with the oldest Python published for each
   and the newest; the verifiers in the four languages on both processors. `ruff` (unused imports and names, syntax
   errors) on every push: 21 unused imports and 2 unused names removed, none of them imported from elsewhere here.
@@ -48,9 +48,10 @@
   record has one spelling, lower-case hex (`spec/SEAL_ALGORITHMS.md`), and such a record is now `invalid signature`.
   `cra seal` never wrote one.
 - 0.14.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).
-- `tests/test_seal_composite_20261211.py`, 12 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
-  0.32.0 (same author and license; the differences are listed in it). This repository holds no external vector of
-  RFC 10073: the module verifies the three signatures of the RFC's Appendix E that it knows, with and without context
+- `tests/test_seal_composite_20261211.py`, 16 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
+  0.32.0 (same author and license; the differences are listed in it). Of RFC 10073's Appendix E this repository holds
+  the test of `id-MLDSA65-ECDSA-P384-SHA512`, the algorithm of a seal (`tests/data/rfc10073_appendix_e_p384.json`), verified
+  with and without context at each run; the module verifies the three signatures of the appendix that it knows
   (measured on 2026-12-11 from cryptovalid-opencore's copy of the RFC), and cryptovalid-opencore tests that at each run.
 
 ## 0.14.0 — 2026-12-07 — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields

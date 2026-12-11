@@ -104,6 +104,19 @@ class Composite(unittest.TestCase):
         d["records"][0]["sig"] = bit(d["records"][0]["sig"], 0)       # the composite signature covers the record before it
         self.assertEqual(len([x for x in self.errors(L.LongTermEvidence.from_dict(d)) if "invalid signature" in x]), 2)
 
+    def test_the_vector_of_the_rfc(self):
+        """RFC 10073 Appendix E, the test of id-MLDSA65-ECDSA-P384-SHA512 (tests/data/rfc10073_appendix_e_p384.json): a
+        module that signs and verifies its own reading of the RFC is not yet the RFC's (NEMESIS 11/12/2026: another
+        prefix, or SHA-512 in the ECDSA half, on both sides, passed every other test here)"""
+        import base64
+        with open(os.path.join(ROOT, "tests", "data", "rfc10073_appendix_e_p384.json"), encoding="utf-8") as f:
+            v = json.load(f)
+        self.assertEqual(v["tcId"], L.SEAL_COMPOSITE)
+        m, ctx, pk, s, sc = (base64.b64decode(v[k], validate=True) for k in ("m", "ctx", "pk", "s", "sWithContext"))
+        self.assertEqual((len(pk), composite.verify(v["tcId"], pk, m, s)["ok"], composite.verify(v["tcId"], pk, m, sc, ctx)["ok"]), (2049, True, True))
+        for bad in ((m, sc, b""), (m, s, ctx), (m + b".", s, b""), (m, s[:-1] + bytes([s[-1] ^ 1]), b""), (m, bytes([s[0] ^ 1]) + s[1:], b"")):
+            self.assertIs(composite.verify(v["tcId"], pk, bad[0], bad[1], bad[2])["ok"], False)
+
     def test_the_context_binds_the_signature_to_a_seal(self):
         c = self.chain()
         rec = c.records[1]
@@ -285,9 +298,74 @@ class Composite(unittest.TestCase):
             pub = signing.keygen(p, alg)["public_key_hex"]
             got, key = L.load_seal_key(p)
             self.assertEqual((got, key[1]), (alg, pub))
+            with open(p, encoding="ascii") as f:
+                secret = f.read()
+            for form in (secret + "\n", secret + "\r\n", "  " + secret + "\n\n"):     # an editor's line end is not the key
+                with open(p, "w", encoding="ascii", newline="") as f:
+                    f.write(form)
+                self.assertEqual(L.load_seal_key(p)[1][1], pub, repr(form[-4:]))
         with self.assertRaises(ValueError):
             signing.keygen(os.path.join(d, "x"), "rsa")
         self.assertFalse(os.path.exists(os.path.join(d, "x")))
+
+    def test_refused_before_anything_is_made(self):
+        """NEMESIS 11/12/2026: with --seal-key the refusal came after the ledger's folder was made (named by the start
+        of the secret, when its base64 has a "/") and after --renew was read (a traceback); the next run then took the
+        secret for a path and repeated it whole. --tip-key refused first, as --seal-key does now."""
+        import base64
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1"]
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        for alg in ("ed25519", L.SEAL_COMPOSITE):
+            p = os.path.join(d, "k.key")
+            while True:
+                if os.path.exists(p):
+                    os.remove(p)
+                signing.keygen(p, alg)
+                with open(p, encoding="ascii") as f:
+                    b = base64.b64encode(bytes.fromhex(f.read())).decode().rstrip("=")
+                if "/" in b[1:-1]:          # a folder part
+                    break
+            before = sorted(os.listdir(d))
+            for args in (["--ledger", b, *base[2:]], [*base, "--renew", b], [*base, "--renew", "x" + b]):
+                for _ in range(2):          # the second run found what the first had made
+                    r = cra(d, "seal", *args, "--pack-sha3", ps, "--seal-key", "k.key")
+                    self.assertEqual((r.returncode, "Traceback" in r.stderr), (2, False), (alg, args[0], r.stderr[-300:]))
+                    self.assertNotIn(b, r.stdout + r.stderr)
+                    self.assertEqual(sorted(os.listdir(d)), before, (alg, args[0]))
+
+    def test_seal_key_alone(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1"]
+        self.assertEqual(cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "seal.key").returncode, 0)
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        r = cra(d, "seal", *base, "--pack-sha3", ps, "--seal-key", "seal.key", "--print-imprint")     # no --tip-key
+        self.assertEqual((r.returncode, len(json.loads(r.stdout)["imprint_hex"])), (0, 64), r.stderr)
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            before = f.read()
+        for missing in ("no.key", ".", ""):
+            r = cra(d, "seal", *base, "--pack-sha3", ps, "--seal-key", missing)
+            self.assertEqual((r.returncode, "Traceback" in r.stderr), (2, False), r.stderr)
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_only_the_reason_of_verify_is_not_checked(self):
+        """a record's `alg` is repeated in "unknown algorithm …": it cannot turn exit 1 into 74"""
+        from omega_cra_evol import cli
+        self.assertTrue(cli._sig_unchecked("record 12: signature not checked here (no library for ed25519)"))
+        for other in ("record 0: unknown algorithm record 1: signature not checked here (x)", " record 0: signature not checked here (x)",
+                      "record 0: invalid signature (chain tampered)", None):
+            self.assertFalse(cli._sig_unchecked(other), other)
+        c = L.LongTermEvidence(D)
+        c.seal(L.Signer("ed25519"), T)
+        d = c.to_dict()
+        d["records"][0]["alg"] = "record 0: signature not checked here (x)"
+        v = L.LongTermEvidence.from_dict(d).verify(T + 1)
+        self.assertEqual((v["ok"], [cli._sig_unchecked(x) for x in v["reasons"]], "signatures_not_checked" in v), (False, [False], False))
 
 
 if __name__ == "__main__":

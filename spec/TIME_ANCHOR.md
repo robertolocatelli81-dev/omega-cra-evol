@@ -191,7 +191,7 @@ The function returns `True` only when all nine pass. The pinned certificates are
 PEM block or DER item must have the shape of an X.509 certificate (RFC 5280 §4.1: a SEQUENCE of two SEQUENCEs and a BIT
 STRING), and a path must be a readable regular file; otherwise `ValueError` and no function is made (a pin openssl
 cannot load would refuse every token as `signature_invalid`). openssl absent, or present and not able to run, ended by a
-signal or not answering, is not a refusal: the function raises `TimeAnchorNotRun` (an `OSError`), and no verdict is
+crash (a signal; on Windows an exit code from 0xC0000000 up) or not answering, is not a refusal: the function raises `TimeAnchorNotRun` (an `OSError`), and no verdict is
 given. `verify` reports `temporal_trust: "verified"` only when the function accepted every record (unchanged).
 
 ## 6. Compatibility

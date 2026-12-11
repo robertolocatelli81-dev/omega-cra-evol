@@ -1,6 +1,8 @@
 # The [sign] extra inside the container image (Dockerfile), pinned by hash: CPython 3.12, Linux x86_64 (glibc >= 2.34).
 # pip installs these with --require-hashes --only-binary=:all: — a file whose sha256 is not listed here is refused.
-# Measured on 13/11/2026 with `pip download --only-binary=:all: --platform manylinux_2_34_x86_64 --python-version 3.12 cryptography`.
+# cffi and pycparser: measured on 13/11/2026 with `pip download --only-binary=:all: --platform manylinux_2_34_x86_64 --python-version 3.12 cryptography`.
+# cryptography 51.0.1 (11/12/2026): every file PyPI publishes for it (62, the source archive too, which --only-binary refuses);
+# the image installs cryptography-51.0.1-cp311-abi3-manylinux_2_34_x86_64.whl.
 cryptography==51.0.1 \
     --hash=sha256:0555f595f0c11827b2560d7f426cb8e7f149647fea4c51c459145864aca46d4c \
     --hash=sha256:0cef2293d42372bff229bf460f4f54901f57bc5cfdd3ad22db5eae905e28fd1b \

@@ -121,6 +121,16 @@ class PinsAndDigests(unittest.TestCase):
             with mock.patch.object(TA.subprocess, "run", return_value=p):
                 self.assertEqual(TA._openssl(["ts", "-verify"], 5).returncode, 1)
 
+    def test_an_openssl_that_crashes_gives_no_verdict(self):
+        for code, system, crash in ((-11, "posix", True), (0xC0000005, "nt", True), (0xC0000005, "posix", False), (1, "nt", False)):
+            p = mock.Mock(returncode=code, stdout=b"", stderr=b"")
+            with mock.patch.object(TA.shutil, "which", return_value="openssl"), mock.patch.object(TA.subprocess, "run", return_value=p), \
+                    mock.patch.object(TA.os, "name", system):
+                if crash:
+                    self.assertRaises(TA.TimeAnchorNotRun, TA._openssl, ["ts", "-verify"], 5)
+                else:
+                    self.assertEqual(TA._openssl(["ts", "-verify"], 5).returncode, code)
+
 
 if __name__ == "__main__":
     unittest.main()
