@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.0 — unreleased — time anchors: no MD5 or SHA-1 link in the TSA chain; two pinned CAs of one name no longer refuse a valid token in one order
+## 0.15.0 — 2026-12-11 — time anchors: no MD5 or SHA-1 link in the TSA chain; two pinned CAs of one name no longer refuse a valid token in one order
 
 - **MD5 and SHA-1 (security).** Until 0.14.0 a token whose TSA certificate was signed with MD5 was attested
   (`temporal_trust: "verified"`): `openssl ts -verify` and `openssl verify` accept such a link at their default security
