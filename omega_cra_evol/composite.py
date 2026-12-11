@@ -4,8 +4,8 @@
 `sign_p384` for `id-MLDSA65-ECDSA-P384-SHA512`, the composite algorithm of a long-term seal (spec/SEAL_ALGORITHMS.md).
 
 Copied from cryptovalid-opencore 0.32.0 (`cryptovalid_composite.py`, same author, same license); only this text, the
-message for a missing backend, a section reference, the annotations, `__all__` and the answer to a `cryptography`
-without ML-DSA (`UnsupportedAlgorithm`) differ. Backend: `cryptography` >= 48, the first with ML-DSA on OpenSSL (3.5 or
+message for a missing backend, a section reference, the annotations, `__all__`, the answer to a `cryptography`
+without ML-DSA (`UnsupportedAlgorithm`) and the algorithm with ML-DSA-87, which no seal uses and is not here, differ. Backend: `cryptography` >= 48, the first with ML-DSA on OpenSSL (3.5 or
 later; 47.0.0 has it with AWS-LC or BoringSSL only: cryptography's changelog, read on 2026-12-11).
 """
 from __future__ import annotations
