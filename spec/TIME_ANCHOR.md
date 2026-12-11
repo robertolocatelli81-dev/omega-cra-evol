@@ -183,7 +183,10 @@ reason, written to `fn.log`, and the function returns `False`:
      attributes in any order.
 
    An openssl that rejects one of these options, in either form, as unknown (before 3.0, or not OpenSSL) did not run the
-   check: `TimeAnchorNotRun`, no verdict (`ts -verify` too from 0.15.0).
+   check: `TimeAnchorNotRun`, no verdict (`ts -verify` too from 0.15.0). From 0.15.0 neither did, in steps 7 and 8, an
+   openssl that cannot load its configuration or (exit 126 or 127, not on Windows) a library, and one that ends without
+   the words of its verdict: `ts -verify` without `Verification: OK` or `Verification: FAILED`, `verify` and
+   `cms -verify` with exit 0 and no word of acceptance.
 
 9. `token_sha3_mismatch` — `token_sha3` is absent or not the SHA3-256 hex of the `token_b64` string.
 

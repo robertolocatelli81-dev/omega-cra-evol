@@ -86,7 +86,7 @@ class PinsAndDigests(unittest.TestCase):
         lab = self.lab()
         _, lte = next(self.records(lab))
         real = subprocess.run
-        for code, out, want in ((0, b"Verification: OK\n", True), (0, b"", False), (1, b"Verification: OK\n", False)):
+        for code, out, want in ((0, b"Verification: OK\n", True), (0, b"Verification: FAILED\n", False), (1, b"Verification: OK\n", False)):
             def run(argv, *a, **k):
                 return subprocess.CompletedProcess(argv, code, stdout=out, stderr=b"") if argv[1:2] == ["ts"] else real(argv, *a, **k)
             with mock.patch.object(TA.subprocess, "run", run):
@@ -140,16 +140,43 @@ class PinsAndDigests(unittest.TestCase):
         # LibreSSL (apps.c), OpenSSL 3 and 4, OpenSSL 1.1.1w (two forms, by command)
         for err in ("unknown option '-auth_level'", "ts: Unknown option: -auth_level", "verify: Option unknown option -no-CAstore",
                     "ts: Unrecognized flag propquery"):
-            p = mock.Mock(returncode=1, stdout=b"", stderr=err.encode() + b"\n")
+            p = mock.Mock(returncode=1, stdout=b"Verification: FAILED\n", stderr=err.encode() + b"\n")
             with mock.patch.object(TA.subprocess, "run", return_value=p), self.assertRaises(TA.TimeAnchorNotRun):
                 TA._openssl(["ts", "-verify"], 5)
             p.stderr = b"Status info: " + p.stderr                       # the same words inside a token's text: an answer
             with mock.patch.object(TA.subprocess, "run", return_value=p):
                 self.assertEqual(TA._openssl(["ts", "-verify"], 5).returncode, 1)
 
+    def test_an_openssl_that_checks_nothing_gives_no_verdict(self):
+        """exit 0 without a word, as LibreSSL 4.4.1 on a configuration of OpenSSL 3; its usage text; a configuration or a
+        library openssl cannot load. Until 0.14.0 a refusal, or a FileNotFoundError when the exit was 0"""
+        real = subprocess.run
+        lab = self.lab()
+        for _, lte in self.records(lab):
+            fn = TA.make_timestamp_trust_fn(lte, [lab.ca])
+            self.assertIs(fn(lte.records[0]), True)                                    # control
+            for code, err in ((0, b""), (0, b"Error configuring OpenSSL\n1:error\n"), (1, b"usage: verify [-CAfile file]\n"),
+                              (1, b"WARNING: can't open config file: /x\nusage:\n")):
+                for only in ("cms", "ts", "verify", None):
+                    ran = []
+
+                    def run(argv, *a, **k):
+                        if only not in (None, argv[1]):
+                            return real(argv, *a, **k)
+                        ran.append(argv)
+                        return subprocess.CompletedProcess(argv, code, stdout=b"", stderr=err)
+                    with self.subTest(code=code, err=err, only=only), mock.patch.object(TA.subprocess, "run", run):
+                        try:
+                            self.assertIs(fn(lte.records[0]), True)
+                            self.assertEqual(ran, [])                                  # this form of `sid` does not use the command
+                        except TA.TimeAnchorNotRun:
+                            self.assertTrue(ran)
+        if os.name != "nt":
+            self.assertIn("exit 127", TA._no_verdict(["ts", "-verify"], 127, b"", b"error while loading shared libraries"))
+
     def test_an_openssl_that_crashes_gives_no_verdict(self):
         for code, system, crash in ((-11, "posix", True), (0xC0000005, "nt", True), (0xC0000005, "posix", False), (1, "nt", False)):
-            p = mock.Mock(returncode=code, stdout=b"", stderr=b"")
+            p = mock.Mock(returncode=code, stdout=b"Verification: FAILED\n", stderr=b"")
             with mock.patch.object(TA.shutil, "which", return_value="openssl"), mock.patch.object(TA.subprocess, "run", return_value=p), \
                     mock.patch.object(TA.os, "name", system):
                 if crash:

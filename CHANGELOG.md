@@ -24,6 +24,10 @@
   (`TimeAnchorNotRun`), as it was for `verify`. OpenSSL 1.1.1 accepts a SHA-1 signature at `-auth_level 1` (measured
   with 1.1.1w), so `ts -verify` also gets `-propquery ""`, which only OpenSSL 3.0 or later knows and which changes
   nothing there: with 1.1.1 no token is attested. So is an openssl that crashes on Windows, where no signal ends it.
+- An openssl that checked nothing is a check not run too: a library it cannot load (exit 126 or 127, not on Windows), a configuration
+  it cannot read, LibreSSL's usage text, and an exit 0 without the words of acceptance (LibreSSL 4.4.1 does nothing and exits 0
+  for every command when `OPENSSL_CONF` names a configuration of OpenSSL 3). Until 0.14.0 these were a refusal of the token, or
+  a traceback; none was an attestation.
 - OpenSSL as AlmaLinux and Fedora package it (Red Hat's crypto-policies) lets the system's policy allow SHA-1: after `update-crypto-policies --set LEGACY` on AlmaLinux
   9.9 (OpenSSL 3.5.9), and by default on Fedora 40 (3.2.4), a certificate signed with SHA-1 is still accepted; one signed
   with MD5 is refused there too (measured on 2026-12-11).
