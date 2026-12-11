@@ -2,6 +2,7 @@
 # pip installs these with --require-hashes --only-binary=:all: — a file whose sha256 is not listed here is refused.
 # Measured on 14/11/2026 with `pip download --only-binary=:all: --platform manylinux_2_34_x86_64 (and the older manylinux tags it
 # accepts) --python-version 3.12 "jsonschema[format-nongpl]==4.26.0"`; every sha256 equal to the one PyPI publishes (20/20).
+# idna 3.21 (11/12/2026): the two files PyPI publishes for it, the source archive too, which --only-binary refuses.
 arrow==1.4.0 \
     --hash=sha256:749f0769958ebdc79c173ff0b0670d59051a535fa26e8eba02953dc19eb43205
 attrs==26.1.0 \

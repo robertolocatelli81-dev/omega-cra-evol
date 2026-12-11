@@ -42,6 +42,7 @@ DEFAULT_HASH = "sha3-256"
 # Athena's review of 15/11/2026.
 ANCHOR = "cra-lta-time-anchor/1"
 ANCHOR_OWN = ("alg", "anchor", "ephemeral_key", "hash", "pub", "rehash", "ts_source")   # §2: the fields before the token
+_RECORD_FIELDS = frozenset(ANCHOR_OWN + ("sig", "t", "token_b64", "token_sha3"))   # spec/SEAL_ALGORITHMS.md §6
 ANCHOR_HASHES: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {"sha256": hashlib.sha256, "sha3-256": hashlib.sha3_256}
 
 
@@ -310,6 +311,10 @@ class LongTermEvidence:
         if any(r.get("ephemeral_key") for r in self.records):
             if trusted_pubs is not None:
                 reasons.append("a seal used an EPHEMERAL key: integrity only, identity not provable")
+        for i, rec in enumerate(self.records):
+            odd = sorted(str(k) for k in rec if k not in _RECORD_FIELDS)
+            if odd:
+                reasons.append(f"record {i}: field not in the closed record: {odd!r}"[:240])
         unchecked: List[int] = []
         for i, rec in enumerate(self.records):
             if rec["alg"] not in REGISTRY:
@@ -375,4 +380,8 @@ class LongTermEvidence:
 
     @classmethod
     def from_dict(cls, d: Dict) -> "LongTermEvidence":
+        """ValueError for a field or a format this package does not know (spec/SEAL_ALGORITHMS.md §6)"""
+        odd = sorted(str(k) for k in d if k not in ("evidence_digest", "format", "records", "spec_ref"))
+        if odd or d.get("format", "CRA-LTA-1") != "CRA-LTA-1":
+            raise ValueError(f"not a CRA-LTA-1 seal: format {d.get('format')!r}, unknown fields {odd!r}"[:240])
         return cls(evidence_digest=d["evidence_digest"], records=list(d.get("records", [])))

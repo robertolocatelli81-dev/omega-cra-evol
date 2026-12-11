@@ -47,8 +47,10 @@
 - **A verdict changes:** the `sig` of an `ed25519` seal record in upper case, or with white space in it, verified (measured on 0.14.0); a
   record has one spelling, lower-case hex (`spec/SEAL_ALGORITHMS.md`), and such a record is now `invalid signature`.
   `cra seal` never wrote one.
+- **A verdict changes:** a field no release ever wrote, in a seal or in one of its records, or another `format`, was accepted without a
+  word (measured on 0.14.0); it is now a failure, and a `--renew` file with a repeated key is refused (`spec/SEAL_ALGORITHMS.md` §6).
 - 0.14.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).
-- `tests/test_seal_composite_20261211.py`, 16 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
+- `tests/test_seal_composite_20261211.py`, 21 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
   0.32.0 (same author and license; the differences are listed in it). Of RFC 10073's Appendix E this repository holds
   the test of `id-MLDSA65-ECDSA-P384-SHA512`, the algorithm of a seal (`tests/data/rfc10073_appendix_e_p384.json`), verified
   with and without context at each run; the module verifies the three signatures of the appendix that it knows

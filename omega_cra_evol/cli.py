@@ -342,8 +342,8 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _load_json(path: str) -> Any:
-    from .ledger import read_regular       # a regular file within the bound: a FIFO or a device is refused unread
-    return json.loads(read_regular(path).decode("utf-8"))
+    from .ledger import parse_line, read_regular   # a regular file within the bound (a FIFO or a device is refused unread); no duplicate key
+    return parse_line(read_regular(path).decode("utf-8"))
 
 
 def _locker(a) -> EvidenceLocker:

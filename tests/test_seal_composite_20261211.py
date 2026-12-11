@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """11/12/2026 — spec/SEAL_ALGORITHMS.md (written before the code): a long-term seal signed with the composite ML-DSA-65 and
 ECDSA P-384 of RFC 10073, and a signature that cannot be checked here is not "chain tampered"."""
+import base64
 import copy
 import importlib.util
 import json
@@ -108,7 +109,6 @@ class Composite(unittest.TestCase):
         """RFC 10073 Appendix E, the test of id-MLDSA65-ECDSA-P384-SHA512 (tests/data/rfc10073_appendix_e_p384.json): a
         module that signs and verifies its own reading of the RFC is not yet the RFC's (NEMESIS 11/12/2026: another
         prefix, or SHA-512 in the ECDSA half, on both sides, passed every other test here)"""
-        import base64
         with open(os.path.join(ROOT, "tests", "data", "rfc10073_appendix_e_p384.json"), encoding="utf-8") as f:
             v = json.load(f)
         self.assertEqual(v["tcId"], L.SEAL_COMPOSITE)
@@ -185,7 +185,6 @@ class Composite(unittest.TestCase):
             before = f.read()
         self.assertNotIn(secret[:64].encode(), before)
         # a secret in an argument, and key files that are not one: one line, exit 2, nothing recorded, nothing repeated
-        import base64
         sk = bytes.fromhex(secret)
         scalar = sk[39:87]
         self.assertEqual(int.from_bytes(scalar, "big"), composite._keys_p384(sk)[1].private_numbers().private_value)
@@ -312,7 +311,6 @@ class Composite(unittest.TestCase):
         """NEMESIS 11/12/2026: with --seal-key the refusal came after the ledger's folder was made (named by the start
         of the secret, when its base64 has a "/") and after --renew was read (a traceback); the next run then took the
         secret for a path and repeated it whole. --tip-key refused first, as --seal-key does now."""
-        import base64
         d = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, d, True)
         base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1"]
@@ -366,6 +364,69 @@ class Composite(unittest.TestCase):
         d["records"][0]["alg"] = "record 0: signature not checked here (x)"
         v = L.LongTermEvidence.from_dict(d).verify(T + 1)
         self.assertEqual((v["ok"], [cli._sig_unchecked(x) for x in v["reasons"]], "signatures_not_checked" in v), (False, [False], False))
+
+    def test_the_stage_of_each_refusal(self):
+        """NEMESIS 11/12/2026: eight mutants of composite.py and longterm.py that changed no verdict of the tests above"""
+        msg, sig = b"m", composite.sign_p384(self.sk, b"m")
+        pk = composite.public_key_p384(self.sk)
+        der = sig[3309:]
+        ber = sig[:3309] + bytes([0x30, 0x81, der[1]]) + der[2:]                      # the same signature, a length in two bytes
+        for args, stage in (((pk, msg, sig[:3309]), "MALFORMED_SIGNATURE"), ((pk, msg, ber), "MALFORMED_KEY_OR_SIGNATURE"),
+                            ((pk + b"\0", msg, sig), "MALFORMED_KEY"), ((pk, msg, sig, b"c" * 256), "CTX_TOO_LONG"), ((pk, msg, sig), None)):
+            self.assertEqual(composite.verify(L.SEAL_COMPOSITE, *args)["stage"], stage)
+        self.assertTrue(composite.verify(L.SEAL_COMPOSITE, pk, msg, composite.sign_p384(self.sk, msg, b"c" * 255), b"c" * 255)["ok"])
+        with self.assertRaisesRegex(ValueError, "at most 255"):
+            composite.sign_p384(self.sk, msg, b"c" * 256)
+        with self.assertRaisesRegex(ValueError, "is 96 bytes"):
+            composite.public_key_p384(self.sk[:87] + b"\0" + self.sk[87:])              # a byte between the scalar and its end
+        with mock.patch.object(composite, "verify", return_value={"ok": False, "stage": "X"}), self.assertRaisesRegex(ValueError, "does not verify"):
+            composite.sign_p384(self.sk, msg)                                         # never an unverified signature
+        self.assertIn(L.SEAL_COMPOSITE, self.chain().verify(T + 2)["policy_note"])     # spec/SEAL_ALGORITHMS.md §2: no expiry, and said
+
+    def test_a_key_file_that_is_not_there_is_not_named(self):
+        """the path can be the secret itself, put in place of its file"""
+        with self.assertRaises(OSError) as e:
+            L.load_seal_key(self.sk.hex())
+        self.assertNotIn(self.sk.hex()[:24], str(e.exception))
+
+    def test_keygen_without_the_library(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        r = cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "k", without=True)
+        self.assertEqual((r.returncode, "Traceback" in r.stderr, "cryptography>=48" in r.stderr, os.listdir(d)), (1, False, True, []), r.stderr)
+
+    def test_every_spelling_of_a_secret_and_no_empty_one(self):
+        from omega_cra_evol import cli
+        key = b"\xfb\xff" * 16                                     # its base64 has "+" and "/": the url-safe form is another string
+        with mock.patch.object(cli, "_ARGV", []), mock.patch.object(cli, "_say"):
+            for form in (key.hex(), key.hex().upper(), base64.b64encode(key).decode(), base64.urlsafe_b64encode(key).decode()):
+                cli._ARGV[:] = ["seal", "x" + form + "y"]
+                with self.assertRaises(SystemExit) as e:
+                    cli._refuse_if_argv_holds(key)
+                self.assertEqual(e.exception.code, 2)
+            cli._refuse_if_argv_holds("", b"", b"another")          # AWS credentials not set are "": in every argument
+
+    def test_closed_form(self):
+        """spec/SEAL_ALGORITHMS.md §6. Positive control: on 0.14.0 each of these verified"""
+        c = self.chain()
+        rec = {**{k: v for k, v in c.records[1].items() if k != "sig"}, "note": "x"}
+        rec["sig"] = L._composite_sign(self.sk, c._msg(1, rec, rec["hash"]))                     # signed by the sealer
+        self.assertEqual(self.errors(L.LongTermEvidence(D, [c.records[0], rec])), ["record 1: field not in the closed record: ['note']"])
+        good = c.to_dict()
+        self.assertEqual(self.errors(L.LongTermEvidence.from_dict({k: good[k] for k in ("evidence_digest", "records")})), [])
+        for change in ({"format": "CRA-LTA-2"}, {"format": None}, {"note": 1}):
+            with self.assertRaisesRegex(ValueError, "not a CRA-LTA-1 seal"):
+                L.LongTermEvidence.from_dict({**good, **change})
+        from omega_cra_evol import cli
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for text, ok in (('{"a": 1}', True), ('{"a": 1, "a": 2}', False)):
+            with open(os.path.join(d, "prev.json"), "w", encoding="ascii") as f:
+                f.write(text)
+            if ok:
+                self.assertEqual(cli._load_json(os.path.join(d, "prev.json")), {"a": 1})
+            else:
+                self.assertRaises(ValueError, cli._load_json, os.path.join(d, "prev.json"))
 
 
 if __name__ == "__main__":

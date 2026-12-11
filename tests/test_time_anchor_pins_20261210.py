@@ -28,14 +28,14 @@ class PinsAndDigests(unittest.TestCase):
         self.td = tempfile.mkdtemp()
         self.addCleanup(shutil.rmtree, self.td, ignore_errors=True)
 
-    def lab(self, ext="v3_tsa", md="sha256", root_md="sha256", intermediate=None):
+    def lab(self, ext="v3_tsa", md="sha256", root_md="sha256", intermediate=None, bits=2048):
         """a lab whose CA is always /CN=x-ca, with an RSA key (ECDSA has no MD5 identifier); `md` signs the TSA certificate,
         `root_md` the CA certificate: by itself, or by the lab `intermediate`"""
         lab = K.Lab(tempfile.mkdtemp(dir=self.td), "x")
         j = lab.j
         with open(j("ext.cnf"), "a") as f:
             f.write(NO_AKI)
-        K._run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-keyout", j("ca.key"), "-out", j("ca.csr"), "-subj",
+        K._run("openssl", "req", "-newkey", f"rsa:{bits}", "-nodes", "-keyout", j("ca.key"), "-out", j("ca.csr"), "-subj",
                "/CN=x-ca" if intermediate is None else "/CN=x-sub", "-config", j("req.cnf"))
         by = ("-signkey", j("ca.key")) if intermediate is None else ("-CA", intermediate.ca, "-CAkey", intermediate.j("ca.key"))
         K._run("openssl", "x509", "-req", "-in", j("ca.csr"), *by, "-set_serial", "5", f"-{root_md}", "-days", "2",
@@ -65,6 +65,32 @@ class PinsAndDigests(unittest.TestCase):
             self.check(a, [a.ca, b.ca, c.ca], True)
             self.check(a, [b.ca, c.ca], False)                            # the CA not pinned: refused as before
             self.check(a, [a.j("tsa.crt"), b.ca], True)                  # the TSA certificate and a stranger
+
+    def test_pins_with_crlf(self):
+        """a PEM file saved on Windows: its two CAs of one name are tried one by one too"""
+        a, b = self.lab("no_aki"), self.lab("no_aki")
+        pem = []
+        for x in (a, b):
+            with open(x.ca, "rb") as f:
+                pem.append(f.read().replace(b"\r\n", b"\n").replace(b"\n", b"\r\n"))
+        for pins in (pem[0] + pem[1], pem[1] + pem[0]):
+            self.check(a, [pins], True)
+
+    def test_level_1_and_not_2(self):
+        """spec §5 step 8: level 1 refuses MD5 and SHA-1 and still takes an intermediate with a 1024-bit RSA key"""
+        root = self.lab()
+        self.check(self.lab(intermediate=root, bits=1024), [root.ca], True)
+
+    def test_both_the_exit_code_and_the_words(self):
+        """`ts -verify` is an answer of yes only with exit 0 and its line Verification: OK"""
+        lab = self.lab()
+        _, lte = next(self.records(lab))
+        real = subprocess.run
+        for code, out, want in ((0, b"Verification: OK\n", True), (0, b"", False), (1, b"Verification: OK\n", False)):
+            def run(argv, *a, **k):
+                return subprocess.CompletedProcess(argv, code, stdout=out, stderr=b"") if argv[1:2] == ["ts"] else real(argv, *a, **k)
+            with mock.patch.object(TA.subprocess, "run", run):
+                self.assertIs(TA.make_timestamp_trust_fn(lte, [lab.ca])(lte.records[0]), want)
 
     def test_md5_and_sha1_links(self):
         for md in ("md5", "sha1"):
