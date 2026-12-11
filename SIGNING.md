@@ -72,4 +72,4 @@ The release verification of §1 (`cra verify`) does not date-limit the Ed25519 s
 of this package does: by default `LongTermEvidence.verify` treats an Ed25519 record as no longer trusted from
 2036-01-01T00:00:00Z, the first instant "after 2035" (`AlgorithmPolicy.nist_ir_8547()`; see `spec/LEGAL_BASIS.md`,
 re-check of 17/11/2026); a seal is to be renewed with another algorithm before that date
-(`register_algorithm`; for example a hybrid Ed25519 and ML-DSA-65 signer).
+(since 0.16.0 `cra seal --renew … --seal-key` with a composite ML-DSA-65 and ECDSA P-384 key, `spec/SEAL_ALGORITHMS.md`).

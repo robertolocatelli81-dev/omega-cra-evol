@@ -1,5 +1,23 @@
 # Changelog
 
+## 0.16.0 — unreleased — a post-quantum signature for the long-term seal; a signature that cannot be checked is not "tampered"
+
+- **`cra seal --seal-key K`** signs a seal with the composite signature of RFC 10073 (ML-DSA-65 and ECDSA P-384, both
+  needed); `cra keygen --alg id-MLDSA65-ECDSA-P384-SHA512 K` makes the key, `cra seal --renew` adds such a record over an Ed25519
+  seal. The default policy stops trusting Ed25519 at 2036-01-01 (NIST IR 8547), inside the ten years of a seal made
+  today. Needs `cryptography` 48 or newer; without the option nothing changes. Rules: `spec/SEAL_ALGORITHMS.md`.
+- **Fixed:** without the `cryptography` package `cra verify-seal` said `invalid signature (chain tampered)` of an intact
+  seal, exit 1 (measured on 0.15.0). It now says `signature not checked here` and exits 74; `ok` stays false.
+- The chain tip and the pack signature stay Ed25519, and the JavaScript, Go and Rust verifiers still do not read seals.
+- **A verdict changes:** the `sig` of an `ed25519` seal record in upper case, or with white space in it, verified; a
+  record has one spelling, lower-case hex (`spec/SEAL_ALGORITHMS.md`), and such a record is now `invalid signature`.
+  `cra seal` never wrote one.
+- 0.15.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).
+- `tests/test_seal_composite_20261211.py`, 12 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
+  0.32.0 (same author and license; the differences are listed in it). This repository holds no external vector of
+  RFC 10073: the module verifies the three signatures of the RFC's Appendix E that it knows, with and without context
+  (measured on 2026-12-11 from cryptovalid-opencore's copy of the RFC), and cryptovalid-opencore tests that at each run.
+
 ## 0.15.0 — 2026-12-11 — time anchors: no MD5 or SHA-1 link in the TSA chain; two pinned CAs of one name no longer refuse a valid token in one order
 
 - **MD5 and SHA-1 (security).** Until 0.14.0 a token whose TSA certificate was signed with MD5 was attested

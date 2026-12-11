@@ -225,6 +225,7 @@ network by default):
 | `cra check-notice DROP [--ledger L]` | re-checks a notice under the glossary it records |
 | `cra attest DROP` / `cra verify-attestation ENV` | signs / verifies the `art14-filing` attestation of a notice: v0.2 (default: with its CVE / EUVD identifiers and an optional case reference) or v0.1 |
 | `cra pack`, `cra sign`, `cra seal`, `cra verify` | evidence pack anchored in the ledger, Ed25519 signature (seed file or AWS KMS), renewable seal, offline verification |
+| `cra keygen --alg id-MLDSA65-ECDSA-P384-SHA512 K`, `cra seal --seal-key K` | a seal with the composite post-quantum signature of RFC 10073 (ML-DSA-65 and ECDSA P-384; `cryptography` 48 or newer, `spec/SEAL_ALGORITHMS.md`) |
 | `cra verify-seal --ledger L [--tsa-cert PEM]` | verifies the seals recorded in a ledger: signatures, order, algorithm policy, and with `--tsa-cert` the RFC 3161 time of every record |
 | `cra feeds ID` | read-only network checks: OSV positive control, CISA KEV / ENISA EUVD exploitation signal |
 | `cra obligations` | which obligations are in force for a role at an instant, and the horizons counted in years (Art. 13, 14, 24(3), 69, 71); both readings of a start date, 00:00 UTC and 00:00 Brussels; never reads the clock |

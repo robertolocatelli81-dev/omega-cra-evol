@@ -1,0 +1,29 @@
+# Signature algorithms of a long-term seal record (2026-12-11)
+
+Status: normative for `omega_cra_evol.longterm`, `cra seal` and `cra verify-seal` from 0.16.0. Written before the code.
+
+A seal record (`format: "CRA-LTA-1"`, unchanged) names its signature algorithm in `alg`; `pub` and `sig` are lower-case
+hex. Up to 0.15.0 the package had one algorithm, `ed25519`, which its default policy stops trusting at
+2036-01-01T00:00:00Z (NIST IR 8547, `spec/LEGAL_BASIS.md`): inside the ten years of a seal made today.
+
+1. **`ed25519`** — unchanged: `pub` 32 bytes, `sig` 64 bytes, over the 32-byte digest of the record
+   (`LongTermEvidence._msg`).
+2. **`id-MLDSA65-ECDSA-P384-SHA512`** — the composite signature of RFC 10073 (Proposed Standard, November 2026) with ML-DSA-65
+   (FIPS 204) and ECDSA on P-384, over the same 32-byte digest, with the context string `CRA-LTA-1` (9 ASCII bytes):
+   a signature made with the same key for anything else is not a seal. `pub` is the 2049 bytes of §4.1 (ML-DSA-65 key,
+   then the uncompressed point), `sig` the 3309 bytes of ML-DSA-65 then the ECDSA signature in DER (§4.3). It is valid only
+   if both signatures are. The default policy gives it no expiry, and `policy_note` says so.
+3. **Keys.** A key file holds the private key as hex in one line: 32 bytes for `ed25519` (the seed, as before), 96 bytes for
+   the composite (§4.2: the ML-DSA seed, then the P-384 key as ECPrivateKey with the curve and without the public key).
+   The length says which; anything else is refused without repeating it. `cra keygen --alg id-MLDSA65-ECDSA-P384-SHA512 <path>` makes one.
+   `cra seal --seal-key <file>` signs the record with it; without the option the key is `--tip-key`, as before. The
+   signature of the chain tip and of a pack stay Ed25519.
+4. **Renewal.** `cra seal --renew <previous seal> --seal-key <composite key>` adds a composite record over an `ed25519` one: the new
+   signature covers the whole chain before it.
+5. **A signature that cannot be checked here is not an invalid one.** Without the `cryptography` package, or with one that
+   has no ML-DSA (before 48, or built on a library without it), the record's reason is `record <i>: signature not checked here (…)`
+   and the result carries `signatures_not_checked`, the list of those records; `ok` is false. `cra verify-seal` exits 74
+   when that is all that is missing, 1 when something that was checked fails. Until 0.15.0 the reason was
+   `invalid signature (chain tampered)`, also for an intact seal (measured on 2026-12-11), and the exit was 1.
+
+Not done: the JavaScript, Go and Rust verifiers of this repository do not read seals, with any algorithm.

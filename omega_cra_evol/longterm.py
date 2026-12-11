@@ -4,8 +4,8 @@
 
 Each record signs the evidence digest + the WHOLE previous chain (+ an optional stronger re-hash), so a renewal
 cannot be grafted, reordered or applied to a different digest without breaking every later signature. The
-algorithm registry starts with Ed25519 (the optional `cryptography` dependency); a hybrid ML-DSA-65 + Ed25519 signer can be
-registered by the caller (see `register_algorithm`) — NIST IR 8547 (final, October 2026, §4.1.1 Table 2) deprecates
+algorithm registry holds Ed25519 and the composite ML-DSA-65 with ECDSA P-384 of RFC 10073 (spec/SEAL_ALGORITHMS.md), both
+from the optional `cryptography` dependency; the caller can register others (`register_algorithm`) — NIST IR 8547 (final, October 2026, §4.1.1 Table 2) deprecates
 the quantum-vulnerable signatures (EdDSA included) after 2030 and disallows them after 2035 under NIST standards and
 guidelines, inside the retention window that starts today, so the seal MUST be renewable.
 
@@ -20,15 +20,19 @@ from __future__ import annotations
 __all__ = [
     "ANCHOR", "ANCHOR_HASHES", "ANCHOR_OWN", "AlgorithmPolicy", "DEFAULT_HASH", "HASHES", "LongTermEvidence",
     "NIST_IR_8547_DEPRECATED_AFTER",
-    "NIST_IR_8547_DISALLOWED_AFTER", "REGISTRY", "Signer", "register_algorithm", "register_hash",
+    "NIST_IR_8547_DISALLOWED_AFTER", "REGISTRY", "SEAL_COMPOSITE", "SEAL_CTX", "Signer", "load_seal_key", "register_algorithm",
+    "register_hash",
 ]
 
 import base64
 import hashlib
 import json
+import re
 from dataclasses import dataclass, field
 from fractions import Fraction
-from typing import Any, Callable, Dict, List, Optional
+from typing import Any, Callable, Dict, List, Optional, Tuple
+
+from . import composite
 
 
 HASHES: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {"sha3-256": hashlib.sha3_256, "sha2-512": hashlib.sha512}
@@ -97,23 +101,70 @@ def _ed_sign(sk, msg: bytes) -> str:
     return sk.sign(msg).hex()
 
 
-def _ed_verify(pub_hex: str, sig_hex: str, msg: bytes) -> bool:
+def _ed_verify(pub_hex: str, sig_hex: str, msg: bytes) -> Optional[bool]:
+    """None: not checked here (spec/SEAL_ALGORITHMS.md §5)"""
     from .signing import weak_ed25519_key
     try:
-        if len(pub_hex) != 64 or weak_ed25519_key(pub_hex.lower()):
+        if not re.fullmatch(r"[0-9a-f]{64}", pub_hex) or not re.fullmatch(r"[0-9a-f]{128}", sig_hex):
+            return False          # spec/SEAL_ALGORITHMS.md: lower-case hex, one spelling (0.16.0)
+        if weak_ed25519_key(pub_hex):
             return False
-        from cryptography.hazmat.primitives.asymmetric import ed25519
+        try:
+            from cryptography.hazmat.primitives.asymmetric import ed25519
+        except ImportError:
+            return None
         ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex)).verify(bytes.fromhex(sig_hex), msg)
         return True
     except Exception:  # noqa: BLE001 — any failure is one verdict
         return False
 
 
-REGISTRY: Dict[str, Dict[str, Callable]] = {"ed25519": {"gen": _ed_gen, "sign": _ed_sign, "verify": _ed_verify}}
+SEAL_COMPOSITE = composite.SIGN_ALG   # spec/SEAL_ALGORITHMS.md §2
+SEAL_CTX = b"CRA-LTA-1"
+
+
+def _composite_gen() -> Tuple[bytes, str]:
+    sk = composite.generate_p384()
+    return sk, composite.public_key_p384(sk).hex()
+
+
+def _composite_sign(sk: bytes, msg: bytes) -> str:
+    return composite.sign_p384(sk, msg, SEAL_CTX).hex()
+
+
+def _composite_verify(pub_hex: str, sig_hex: str, msg: bytes) -> Optional[bool]:
+    """None: not checked here (spec/SEAL_ALGORITHMS.md §5)"""
+    if not re.fullmatch(r"(?:[0-9a-f]{2})+", pub_hex) or not re.fullmatch(r"(?:[0-9a-f]{2})+", sig_hex):
+        return False
+    try:
+        r = composite.verify(SEAL_COMPOSITE, bytes.fromhex(pub_hex), msg, bytes.fromhex(sig_hex), SEAL_CTX)
+    except Exception:  # noqa: BLE001 — any failure is one verdict
+        return False
+    return None if r["stage"] == "BACKEND_MISSING" else r["ok"]
+
+
+REGISTRY: Dict[str, Dict[str, Callable]] = {
+    "ed25519": {"gen": _ed_gen, "sign": _ed_sign, "verify": _ed_verify},
+    SEAL_COMPOSITE: {"gen": _composite_gen, "sign": _composite_sign, "verify": _composite_verify},
+}
+
+
+def load_seal_key(path: str) -> Tuple[str, Tuple[Any, str]]:
+    """(algorithm, (private key, public key hex)) of a key file; its length says which (spec/SEAL_ALGORITHMS.md §3)"""
+    from .ledger import _read_secret_file
+    from .signing import load_key
+    raw = _read_secret_file(path).strip()
+    if len(raw) == 2 * composite.COMPOSITE_SK_LEN:
+        try:
+            sk = bytes.fromhex(raw.decode("ascii"))
+        except ValueError:   # UnicodeDecodeError too: neither is repeated, both name bytes of the file
+            raise ValueError("the key file is not a composite private key (192 hex digits)") from None
+        return SEAL_COMPOSITE, (sk, composite.public_key_p384(sk).hex())
+    return "ed25519", load_key(path)
 
 
 def register_algorithm(name: str, gen: Callable, sign: Callable, verify: Callable) -> None:
-    """Crypto-agility hook: e.g. a hybrid Ed25519+ML-DSA-65 signer for the post-quantum renewal."""
+    """Crypto-agility hook: another signer. `verify` answers True, False, or None when it cannot be checked here."""
     REGISTRY[name] = {"gen": gen, "sign": sign, "verify": verify}
 
 
@@ -259,6 +310,7 @@ class LongTermEvidence:
         if any(r.get("ephemeral_key") for r in self.records):
             if trusted_pubs is not None:
                 reasons.append("a seal used an EPHEMERAL key: integrity only, identity not provable")
+        unchecked: List[int] = []
         for i, rec in enumerate(self.records):
             if rec["alg"] not in REGISTRY:
                 reasons.append(f"record {i}: unknown algorithm {rec['alg']}")
@@ -266,7 +318,11 @@ class LongTermEvidence:
             if rec.get("hash", DEFAULT_HASH) not in HASHES:
                 reasons.append(f"record {i}: unknown hash {rec.get('hash')}")
                 continue
-            if not REGISTRY[rec["alg"]]["verify"](rec["pub"], rec["sig"], self._msg(i, rec, rec.get("hash", DEFAULT_HASH))):
+            good = REGISTRY[rec["alg"]]["verify"](rec["pub"], rec["sig"], self._msg(i, rec, rec.get("hash", DEFAULT_HASH)))
+            if good is None:
+                unchecked.append(i)
+                reasons.append(f"record {i}: signature not checked here (no library for {rec['alg']}: pip install 'cryptography>=48')")
+            elif not good:
                 reasons.append(f"record {i}: invalid signature (chain tampered)")
         if timestamp_trust_fn is not None:
             attested = True
@@ -298,6 +354,7 @@ class LongTermEvidence:
         unpoliced = sorted({r["alg"] for r in self.records if r["alg"] not in policy.broken_after} |
                            {r.get("hash", DEFAULT_HASH) for r in self.records if r.get("hash", DEFAULT_HASH) not in policy.broken_after})
         return {"ok": not reasons, "reasons": reasons, "chain_len": len(self.records),
+                **({"signatures_not_checked": unchecked} if unchecked else {}),
                 "algorithms": [r["alg"] for r in self.records], "temporal_trust": temporal,
                 "policy_note": ("every algorithm has an expiry in the policy" if not unpoliced else
                                 f"no expiry in the policy for {unpoliced}: their trust is NOT bounded in time")}

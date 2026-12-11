@@ -24,6 +24,7 @@ from typing import Any, Dict, Optional, Tuple
 
 import re
 
+from . import composite
 from .ledger import UnreadableFile, parse_line, read_regular, _read_secret_file
 from .outputs import OutputNotWritten, write_file
 
@@ -84,10 +85,18 @@ def _ed():
     return Ed25519PrivateKey, Ed25519PublicKey, serialization
 
 
-def keygen(path: str) -> Dict[str, str]:
-    Ed25519PrivateKey, _, ser = _ed()
-    sk = Ed25519PrivateKey.generate()
-    seed = sk.private_bytes(ser.Encoding.Raw, ser.PrivateFormat.Raw, ser.NoEncryption())
+def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
+    """`alg`: "ed25519", or longterm.SEAL_COMPOSITE for the key of a seal (spec/SEAL_ALGORITHMS.md §3)"""
+    if alg == "ed25519":
+        Ed25519PrivateKey, _, ser = _ed()
+        sk = Ed25519PrivateKey.generate()
+        seed = sk.private_bytes(ser.Encoding.Raw, ser.PrivateFormat.Raw, ser.NoEncryption())
+        pub = sk.public_key().public_bytes(ser.Encoding.Raw, ser.PublicFormat.Raw).hex()
+    elif alg == composite.SIGN_ALG:
+        seed = composite.generate_p384()
+        pub = composite.public_key_p384(seed).hex()
+    else:
+        raise ValueError(f"unknown algorithm: {alg}")
     # O_EXCL: an existing key is never overwritten (a second keygen on the same path would orphan every
     # signature made with the first key — council finding, 15/09/2026)
     try:
@@ -105,7 +114,7 @@ def keygen(path: str) -> Dict[str, str]:
         except OSError:
             pass
         raise OutputNotWritten(f"{path}: {e.strerror or e}") from None
-    return {"keyfile": path, "public_key_hex": sk.public_key().public_bytes(ser.Encoding.Raw, ser.PublicFormat.Raw).hex()}
+    return {"keyfile": path, "public_key_hex": pub}
 
 
 def load_key(path: str) -> Tuple[Any, str]:

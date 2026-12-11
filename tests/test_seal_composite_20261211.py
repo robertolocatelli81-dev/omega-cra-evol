@@ -1,0 +1,294 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
+"""11/12/2026 — spec/SEAL_ALGORITHMS.md (written before the code): a long-term seal signed with the composite ML-DSA-65 and
+ECDSA P-384 of RFC 10073, and a signature that cannot be checked here is not "chain tampered"."""
+import copy
+import importlib.util
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+import unittest
+from unittest import mock
+
+ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
+sys.path.insert(0, ROOT)
+sys.path.insert(0, os.path.join(ROOT, "tests"))
+from local_tsa import HAVE_OPENSSL, LocalTsa  # noqa: E402
+from omega_cra_evol import composite, longterm as L, signing  # noqa: E402
+
+HAVE_CRYPTO = importlib.util.find_spec("cryptography") is not None
+try:
+    composite.public_key_p384(composite.generate_p384())
+    HAVE_MLDSA = True
+except Exception:  # noqa: BLE001 — no cryptography, one before 48, or built on a library without ML-DSA
+    HAVE_MLDSA = False
+D = "ab" * 32
+T = 1_790_000_000.0
+BLOCK = "import sys; sys.modules['cryptography'] = None; sys.argv[0] = 'cra'; from omega_cra_evol.cli import main; sys.exit(main())"
+
+
+def cra(d, *args, without=False, path=None):
+    env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+    env.update(PYTHONPATH=ROOT, HOME=d, **({"PATH": path} if path is not None else {}))
+    cmd = [sys.executable, "-c", BLOCK] if without else [sys.executable, "-m", "omega_cra_evol.cli"]
+    return subprocess.run([*cmd, *args], cwd=d, capture_output=True, text=True, env=env, timeout=180)
+
+
+@unittest.skipUnless(HAVE_CRYPTO, "a seal is signed: cryptography needed")
+class NotChecked(unittest.TestCase):
+    def test_intact_ed25519_seal_without_the_library(self):
+        """0.15.0: "invalid signature (chain tampered)" and exit 1"""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1"]
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        self.assertEqual(cra(d, "seal", *base, "--pack-sha3", ps).returncode, 0)
+        self.assertEqual(cra(d, "verify-seal", "--ledger", "l.jsonl").returncode, 0)
+        r = cra(d, "verify-seal", "--ledger", "l.jsonl", without=True)
+        v = json.loads(r.stdout)["seals"][0]["verify"]
+        self.assertEqual((r.returncode, v["ok"], v["signatures_not_checked"]), (74, False, [0]), r.stdout)
+        self.assertNotIn("tampered", r.stdout)
+        # what needs no library still decides: the wrong sealer is exit 1
+        r = cra(d, "verify-seal", "--ledger", "l.jsonl", "--sealer-pubkey", "ab" * 32, without=True)
+        self.assertEqual(r.returncode, 1, r.stdout)
+
+
+@unittest.skipUnless(HAVE_MLDSA, "cryptography with ML-DSA (48 or newer) needed")
+class Composite(unittest.TestCase):
+    @classmethod
+    def setUpClass(cls):
+        cls.sk = composite.generate_p384()
+        cls.key = (cls.sk, composite.public_key_p384(cls.sk).hex())
+
+    def chain(self):
+        c = L.LongTermEvidence(D)
+        c.seal(L.Signer("ed25519"), T)
+        c.seal(L.Signer(L.SEAL_COMPOSITE, key=self.key), T + 1)
+        return c
+
+    def errors(self, c, now=T + 2):
+        return [x for x in c.verify(now, timestamp_trust_fn=lambda r: True)["reasons"]]
+
+    def test_the_seal_outlives_ed25519(self):
+        c = self.chain()
+        self.assertEqual(self.errors(c), [])
+        after = L.NIST_IR_8547_DISALLOWED_AFTER + 1
+        self.assertEqual(self.errors(c, after), [])
+        old = L.LongTermEvidence(D)
+        old.seal(L.Signer("ed25519"), T)
+        self.assertTrue(any("broken" in x for x in self.errors(old, after)))
+
+    def test_every_change_is_refused(self):
+        good = self.chain().to_dict()
+        sig, pub = good["records"][1]["sig"], good["records"][1]["pub"]
+
+        def bit(h, i):
+            b = bytearray.fromhex(h)
+            b[i] ^= 1
+            return b.hex()
+        changes = [("sig", bit(sig, i)) for i in (0, 1654, 3308, 3309, 3320, len(sig) // 2 - 1)]
+        changes += [("pub", bit(pub, i)) for i in (0, 1951, 1952, 1953, 2048)]
+        changes += [("sig", sig[:2 * 3309]), ("sig", sig + "00"), ("sig", sig.upper()), ("sig", ""), ("sig", "0"), ("pub", pub[:64]),
+                    ("pub", pub.upper()), ("sig", sig[:-1]), ("t", repr(T + 1.5)), ("rehash", "x"), ("ephemeral_key", True), ("alg", "ed25519")]
+        for k, v in changes:
+            d = copy.deepcopy(good)
+            d["records"][1][k] = v
+            self.assertIn("record 1: invalid signature (chain tampered)", self.errors(L.LongTermEvidence.from_dict(d)), (k, v[:20] if isinstance(v, str) else v))
+        upper = L.LongTermEvidence(D)                                  # one spelling of a key, also when it signs itself
+        upper.seal(L.Signer(L.SEAL_COMPOSITE, key=(self.sk, self.key[1].upper())), T)
+        self.assertEqual(self.errors(upper), ["record 0: invalid signature (chain tampered)"])
+        d = copy.deepcopy(good)
+        d["records"][0]["sig"] = bit(d["records"][0]["sig"], 0)       # the composite signature covers the record before it
+        self.assertEqual(len([x for x in self.errors(L.LongTermEvidence.from_dict(d)) if "invalid signature" in x]), 2)
+
+    def test_the_context_binds_the_signature_to_a_seal(self):
+        c = self.chain()
+        rec = c.records[1]
+        msg = c._msg(1, rec, rec["hash"])
+        self.assertTrue(L._composite_verify(rec["pub"], rec["sig"], msg))
+        self.assertIs(L._composite_verify(rec["pub"], composite.sign_p384(self.sk, msg).hex(), msg), False)
+
+    def test_not_checked(self):
+        c = self.chain()
+        with mock.patch.object(composite, "verify", return_value={"ok": False, "stage": "BACKEND_MISSING"}):
+            v = c.verify(T + 2, timestamp_trust_fn=lambda r: True)
+        self.assertEqual((v["ok"], v["signatures_not_checked"], len(v["reasons"])), (False, [1], 1))
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+        with mock.patch.object(mldsa, "MLDSA65PublicKey") as m:        # cryptography 47.0.0: the module, not the algorithm
+            m.from_public_bytes.side_effect = UnsupportedAlgorithm("ML-DSA-65 is not supported by this backend.")
+            self.assertEqual(c.verify(T + 2, timestamp_trust_fn=lambda r: True)["signatures_not_checked"], [1])
+        with mock.patch.object(composite, "verify", side_effect=OverflowError()):
+            self.assertNotIn("signatures_not_checked", c.verify(T + 2))
+        self.assertNotIn("signatures_not_checked", c.verify(T + 2))
+
+    def test_no_key_and_no_seal_without_ml_dsa(self):
+        from cryptography.exceptions import UnsupportedAlgorithm
+        from cryptography.hazmat.primitives.asymmetric import mldsa
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        p = os.path.join(d, "k")
+        with mock.patch.object(mldsa, "MLDSA65PrivateKey") as m:
+            m.from_seed_bytes.side_effect = UnsupportedAlgorithm("ML-DSA-65 is not supported by this backend.")
+            with self.assertRaisesRegex(RuntimeError, "cryptography>=48"):
+                signing.keygen(p, L.SEAL_COMPOSITE)
+            with self.assertRaisesRegex(RuntimeError, "cryptography>=48"):
+                L.LongTermEvidence(D).seal(L.Signer(L.SEAL_COMPOSITE, key=self.key), T)
+        self.assertFalse(os.path.exists(p))
+
+    def test_command_line(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1", "--tip-key", "tip.key"]
+        self.assertEqual(cra(d, "keygen", "tip.key").returncode, 0)
+        r = cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "seal.key")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        pub = json.loads(r.stdout)["public_key_hex"]
+        with open(os.path.join(d, "seal.key"), encoding="ascii") as f:
+            secret = f.read()
+        self.assertEqual((len(pub), len(secret)), (4098, 192))
+        if os.name == "posix":
+            self.assertEqual(os.stat(os.path.join(d, "seal.key")).st_mode & 0o777, 0o600)
+        self.assertEqual(cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "seal.key").returncode, 1)      # never overwritten
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        seal = ["seal", *base, "--pack-sha3", ps, "--seal-key", "seal.key"]
+        r = cra(d, *seal)
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout)["verify"]["algorithms"], [L.SEAL_COMPOSITE])
+        r = cra(d, "verify-seal", "--ledger", "l.jsonl", "--sealer-pubkey", pub, "--at", "2040-01-01T00:00:00Z")
+        self.assertEqual(r.returncode, 0, r.stdout)
+        for other, rc in (("ab" * 2049, 1), (pub.upper(), 2), (pub[:-2], 2), (pub + "ab", 2)):
+            self.assertEqual(cra(d, "verify-seal", "--ledger", "l.jsonl", "--sealer-pubkey", other).returncode, rc)
+        r = cra(d, "verify-seal", "--ledger", "l.jsonl", without=True)
+        self.assertEqual(r.returncode, 74, r.stdout)
+        # the imprint for a TSA names the sealing key
+        a, b = (json.loads(cra(d, *s, "--print-imprint").stdout)["imprint_hex"] for s in (seal, seal[:-2]))
+        self.assertNotEqual(a, b)
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            before = f.read()
+        self.assertNotIn(secret[:64].encode(), before)
+        # a secret in an argument, and key files that are not one: one line, exit 2, nothing recorded, nothing repeated
+        import base64
+        sk = bytes.fromhex(secret)
+        scalar = sk[39:87]
+        self.assertEqual(int.from_bytes(scalar, "big"), composite._keys_p384(sk)[1].private_numbers().private_value)
+        for part in (secret, secret[:64], secret[64:], scalar.hex(), scalar.hex().upper(), base64.b64encode(scalar).decode(),
+                     base64.b64encode(sk[32:]).decode()):
+            r = cra(d, "seal", "--product", part, *[x for x in seal[1:] if x not in ("--product", "p")])
+            self.assertEqual(r.returncode, 2, r.stderr)
+            self.assertNotIn(part, r.stdout + r.stderr)
+        for bad in (secret[:-2] + "zz", secret[:-2] + "23", secret[:64] + "31" + secret[66:], secret + "00", secret[:190], "", "é" * 96):
+            with open(os.path.join(d, "bad.key"), "w", encoding="utf-8") as f:
+                f.write(bad)
+            r = cra(d, *seal[:-1], "bad.key")
+            self.assertEqual((r.returncode, "Traceback" in r.stderr), (2, False), r.stderr)
+            self.assertNotIn(secret[64:100], r.stderr)
+            self.assertEqual(len(r.stderr.strip().splitlines()[-1]) < 200 and "codec" not in r.stderr, True, r.stderr)
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_seal_key_ed25519(self):
+        """spec/SEAL_ALGORITHMS.md §3: --seal-key takes an Ed25519 key too, and it is not the key of the chain tip"""
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1", "--tip-key", "tip.key"]
+        tip = json.loads(cra(d, "keygen", "tip.key").stdout)["public_key_hex"]
+        pub = json.loads(cra(d, "keygen", "ed.key").stdout)["public_key_hex"]
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        r = cra(d, "seal", *base, "--pack-sha3", ps, "--seal-key", "ed.key")
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        self.assertEqual(json.loads(r.stdout)["verify"]["algorithms"], ["ed25519"])
+        self.assertEqual(cra(d, "verify-seal", "--ledger", "l.jsonl", "--sealer-pubkey", pub).returncode, 0)
+        self.assertEqual(cra(d, "verify-seal", "--ledger", "l.jsonl", "--sealer-pubkey", tip).returncode, 1)
+        with open(os.path.join(d, "ed.key"), encoding="ascii") as f:
+            seed = f.read().strip()
+        r = cra(d, "seal", "--product", seed, *[x for x in base if x not in ("--product", "p")], "--pack-sha3", ps, "--seal-key", "ed.key")
+        self.assertEqual(r.returncode, 2, r.stderr)
+
+    @unittest.skipUnless(HAVE_OPENSSL, "needs openssl (the local TSA)")
+    def test_a_composite_seal_with_a_tsa_token(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1", "--tip-key", "tip.key"]
+        self.assertEqual(cra(d, "keygen", "tip.key").returncode, 0)
+        self.assertEqual(cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "seal.key").returncode, 0)
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        tsa = LocalTsa(os.path.join(d, "tsa"))
+        tip, comp = ([*base, "--pack-sha3", ps], [*base, "--pack-sha3", ps, "--seal-key", "seal.key"])
+        tokens = [tsa.token(json.loads(cra(d, "seal", *s, "--print-imprint").stdout)["imprint_hex"]) for s in (tip, comp)]
+        stamp = ["--ts-source", "rfc3161", "--tsa-cert", tsa.ca, "--token-b64"]
+        self.assertEqual(cra(d, "seal", *comp, *stamp, tokens[0]).returncode, 1)          # the token names the sealing key
+        r = cra(d, "seal", *comp, *stamp, tokens[1])
+        self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+        check = ["verify-seal", "--ledger", "l.jsonl", "--tsa-cert", tsa.ca]
+        r = cra(d, *check)
+        v = json.loads(r.stdout)["seals"][0]
+        self.assertEqual((r.returncode, v["records_in_ledger"], v["verify"]["temporal_trust"]), (0, 1, "verified"), r.stdout)
+        empty = os.path.join(d, "emptybin")
+        os.makedirs(empty)
+        for kw in ({"without": True}, {"path": empty}, {"without": True, "path": empty}):      # the library, openssl, both missing
+            r = cra(d, *check, **kw)
+            self.assertEqual((r.returncode, json.loads(r.stdout)["ok"]), (74, False), (kw, r.stdout))
+            self.assertEqual(cra(d, *check, "--sealer-pubkey", "ab" * 2049, **kw).returncode, 1, kw)
+
+    def test_one_spelling_of_an_ed25519_record(self):
+        c = L.LongTermEvidence(D)
+        c.seal(L.Signer("ed25519"), T)
+        good = c.to_dict()
+        self.assertEqual(self.errors(L.LongTermEvidence.from_dict(copy.deepcopy(good))), [])
+        for k, f in (("sig", str.upper), ("sig", lambda x: x[:10] + " " + x[10:]), ("sig", lambda x: x + " "), ("pub", str.upper)):
+            d = copy.deepcopy(good)
+            d["records"][0][k] = f(d["records"][0][k])
+            self.assertEqual(self.errors(L.LongTermEvidence.from_dict(d)), ["record 0: invalid signature (chain tampered)"], k)
+
+    def test_command_line_without_ml_dsa(self):
+        """a `cryptography` that has the module and not the algorithm (47.0.0): one line, no key file, nothing recorded"""
+        stub = ("import sys; from cryptography.exceptions import UnsupportedAlgorithm as U; "
+                "from cryptography.hazmat.primitives.asymmetric import mldsa\n"
+                "def no(*a, **k): raise U('ML-DSA-65 is not supported by this backend.')\n"
+                "mldsa.MLDSA65PrivateKey.from_seed_bytes = no; mldsa.MLDSA65PublicKey.from_public_bytes = no\n"
+                "sys.argv[0] = 'cra'; from omega_cra_evol.cli import main; sys.exit(main())")
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        env = {k: v for k, v in os.environ.items() if k != "PYTHONPATH"}
+        env.update(PYTHONPATH=ROOT, HOME=d)
+
+        def old(*args):
+            return subprocess.run([sys.executable, "-c", stub, *args], cwd=d, capture_output=True, text=True, env=env, timeout=180)
+        base = ["--ledger", "l.jsonl", "--product", "p", "--version", "1", "--tip-key", "tip.key"]
+        self.assertEqual(cra(d, "keygen", "tip.key").returncode, 0)
+        self.assertEqual(cra(d, "keygen", "--alg", L.SEAL_COMPOSITE, "seal.key").returncode, 0)
+        self.assertEqual(cra(d, "vuln", *base, "--id", "CVE-2026-1", "--aware", "2026-09-01T00:00:00Z").returncode, 0)
+        ps = json.loads(cra(d, "pack", *base, "--out", "pack.json").stdout)["pack_sha3"]
+        self.assertEqual(cra(d, "seal", *base, "--pack-sha3", ps, "--seal-key", "seal.key").returncode, 0)
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            before = f.read()
+        for args, rc in ((["keygen", "--alg", L.SEAL_COMPOSITE, "k2.key"], 1), (["seal", *base, "--pack-sha3", ps, "--seal-key", "seal.key"], 2),
+                         (["verify-seal", "--ledger", "l.jsonl"], 74)):
+            r = old(*args)
+            self.assertEqual((r.returncode, "Traceback" in r.stderr), (rc, False), r.stderr)
+        self.assertFalse(os.path.exists(os.path.join(d, "k2.key")))
+        with open(os.path.join(d, "l.jsonl"), "rb") as f:
+            self.assertEqual(f.read(), before)
+
+    def test_key_file_forms(self):
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, True)
+        for alg in ("ed25519", L.SEAL_COMPOSITE):
+            p = os.path.join(d, alg)
+            pub = signing.keygen(p, alg)["public_key_hex"]
+            got, key = L.load_seal_key(p)
+            self.assertEqual((got, key[1]), (alg, pub))
+        with self.assertRaises(ValueError):
+            signing.keygen(os.path.join(d, "x"), "rsa")
+        self.assertFalse(os.path.exists(os.path.join(d, "x")))
+
+
+if __name__ == "__main__":
+    unittest.main()

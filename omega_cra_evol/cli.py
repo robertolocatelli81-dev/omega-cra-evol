@@ -39,7 +39,7 @@ from .notice_check import check_notice, load_json_object   # a duplicate key in 
 from .srp_notice import CURRENT_GLOSSARY, GLOSSARIES, DryRunDrop, SRPNotice, schema, template
 from .verify_pack import verify_pack
 from .vuln import STATUSES, VulnerabilityRecord
-from .longterm import LongTermEvidence
+from .longterm import SEAL_COMPOSITE, LongTermEvidence, load_seal_key
 from .outputs import OutputNotWritten
 from datetime import datetime, timezone
 
@@ -92,22 +92,26 @@ def _hide(text: str, keep: List[str] = ()) -> str:
 
 
 def _refuse_if_argv_holds(*secrets: Any) -> None:
-    """A secret this run holds (the seed of --key / --tip-key, the AWS credentials) found in one of its arguments (a
+    """A secret this run holds (the key of --key / --tip-key / --seal-key, the AWS credentials) found in one of its arguments (a
     --signer-id, a --product…: recorded as given) refuses the run before anything is written, exit 2, without naming it."""
     forms = set()
     for s in secrets:
+        if not s:                 # an empty one is in every argument
+            continue
         if isinstance(s, bytes):
             b = base64.b64encode(s).decode().rstrip("=")
             forms |= {s.hex(), s.hex().upper(), b, b.replace("+", "-").replace("/", "_")}
-        elif s:
+        else:
             forms.add(s)
     for t in _ARGV:   # the value of --key / --tip-key / --aws-creds-file too: a path that holds the secret names it
         if any(f in t for f in forms):
-            _say("cra: error: an argument holds the secret of --key, --tip-key or the AWS credentials: refused, nothing written\n")
+            _say("cra: error: an argument holds the secret of --key, --tip-key, --seal-key or the AWS credentials: refused, nothing written\n")
             raise SystemExit(2)
 
 
 def _seed_of(key: Any) -> bytes:
+    if isinstance(key[0], bytes):   # a composite key (spec/SEAL_ALGORITHMS.md §3)
+        return key[0]
     from cryptography.hazmat.primitives import serialization as ser
     return key[0].private_bytes(ser.Encoding.Raw, ser.PrivateFormat.Raw, ser.NoEncryption())
 
@@ -349,6 +353,11 @@ def _locker(a) -> EvidenceLocker:
     return EvidenceLocker(a.ledger, a.product, a.version, tip_key=key, support_period_end=getattr(a, "support_period_end", None))
 
 
+def _sig_unchecked(reason: Any) -> bool:
+    """spec/SEAL_ALGORITHMS.md §5"""
+    return re.match(r"record [0-9]+: signature not checked here ", str(reason)) is not None
+
+
 def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
     """spec/TIME_ANCHOR.md §10"""
     from .time_anchor import TimeAnchorNotRun, _pins_pem, make_timestamp_trust_fn
@@ -356,8 +365,8 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
     if a.pack_sha3 is not None and not re.fullmatch(r"[0-9a-f]{64}", a.pack_sha3):
         p.error("verify-seal: --pack-sha3 must be 64 lower-case hex characters")
     for k in a.sealer_pubkey or []:
-        if not re.fullmatch(r"[0-9a-f]{64}", k):
-            p.error("verify-seal: --sealer-pubkey must be 64 lower-case hex characters")
+        if not re.fullmatch(r"[0-9a-f]{64}|[0-9a-f]{4098}", k):
+            p.error("verify-seal: --sealer-pubkey must be 64 lower-case hex characters (Ed25519) or 4098 (composite)")
     if a.tsa_cert is not None:
         try:
             _pins_pem(a.tsa_cert)
@@ -421,7 +430,7 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
                 rest = {"ok": False, "reasons": ["seal record malformed"]}
             # the note verify() adds to every renewal chain checked without an oracle ("rests on UNVERIFIED timestamps")
             # is what "not checked" already says: it is not a failure of the seal
-            decided = [x for x in (rest.get("reasons") or []) if not str(x).startswith("renewal chain: ")]
+            decided = [x for x in (rest.get("reasons") or []) if not str(x).startswith("renewal chain: ") and not _sig_unchecked(x)]
             decided += [f"record {i}: no RFC 3161 token to verify under --tsa-cert (ts_source={r.get('ts_source')})"
                         for i, r in enumerate(lte.records) if isinstance(r, dict) and r.get("ts_source") != "rfc3161"]
             if decided:
@@ -434,7 +443,8 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
         seals.append(row)
     ok = all(s["verify"].get("ok") is True for s in seals)
     failed = [s for s in seals if s["verify"].get("ok") is not True
-              and (s.get("failed_without_openssl") or s["verify"].get("temporal_trust") != "not checked")]
+              and (s.get("failed_without_openssl") or (s["verify"].get("temporal_trust") != "not checked"
+                                                       and not all(map(_sig_unchecked, s["verify"]["reasons"]))))]
     for s in seals:
         s.pop("failed_without_openssl", None)
     _p({"ok": ok, "ledger": ledger, "at": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "seals": seals})
@@ -466,7 +476,8 @@ def _main(argv: List[str] = None) -> int:
         s.add_argument("--tip-key", help="Ed25519 seed file: sign the chain tip after each append (cryptovalid_tip/1)")
         s.add_argument("--support-period-end", help="ISO-8601 end of the product's support period (retention = 10 years or this, whichever is longer)")
 
-    s = sub.add_parser("keygen", help="generate an Ed25519 seed file (0600)"); s.add_argument("path")
+    s = sub.add_parser("keygen", help="generate a key file (0600): an Ed25519 seed, or a composite key for `seal --seal-key`"); s.add_argument("path")
+    s.add_argument("--alg", default="ed25519", choices=("ed25519", SEAL_COMPOSITE), help="spec/SEAL_ALGORITHMS.md (default ed25519)")
     s = sub.add_parser("sbom", help="record an SBOM"); common(s)
     s.add_argument("--from-cyclonedx", help="ingest a CycloneDX JSON (Syft, Trivy, cdxgen…)")
     s.add_argument("--from-spdx", help="ingest an SPDX 2.2/2.3 JSON or SPDX 3.0 JSON-LD document (Syft, Yocto, Parlay…)")
@@ -535,6 +546,7 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--print-imprint", action="store_true", help="print the hex digest a TSA must stamp for this seal (spec/TIME_ANCHOR.md §2) and record nothing; needs --tip-key (the sealing key)")
     s.add_argument("--tsa-hash", default="sha256", choices=("sha256", "sha3-256"), help="hash of the imprint for --print-imprint (default sha256: public TSAs refuse sha3-256)")
     s.add_argument("--tsa-cert", action="append", metavar="PEM", help="pin a TSA certificate (or a CA above it): the seal's RFC 3161 tokens are verified against it (signature, TSA, time, binding) and temporal_trust can be 'verified'; with --ts-source rfc3161 only; a token refused under the pin records nothing (exit 1); repeat for several")
+    s.add_argument("--seal-key", help="key file that signs the seal, Ed25519 or composite (`keygen --alg`, spec/SEAL_ALGORITHMS.md); default: --tip-key")
     s.add_argument("--renew", help="JSON file with the previous seal (lte dict) to extend the chain")
     s = sub.add_parser("verify-seal", help="verify the long-term seals recorded in a ledger (signatures, order, algorithm policy; with --tsa-cert the RFC 3161 time of every record); records nothing",
                        description="spec/TIME_ANCHOR.md §10. For each sealed digest the last seal record of the ledger is "
@@ -543,7 +555,7 @@ def _main(argv: List[str] = None) -> int:
                        "(temporal_trust: ASSUMED).")
     s.add_argument("--ledger", required=True); s.add_argument("--pack-sha3", help="only the seal of this digest (64 hex)")
     s.add_argument("--tsa-cert", action="append", metavar="PEM", help="pin a TSA certificate (or a CA above it): every record's RFC 3161 token is verified against it")
-    s.add_argument("--sealer-pubkey", action="append", metavar="HEX", help="pin the Ed25519 public key of the first record (who sealed); repeatable")
+    s.add_argument("--sealer-pubkey", action="append", metavar="HEX", help="pin the public key of the first record (who sealed), Ed25519 or composite; repeatable")
     s.add_argument("--at", help="the instant the algorithm policy is evaluated at (ISO-8601 with zone; default: now)")
     s = sub.add_parser("attest", help="sign an in-toto statement (predicate art14-filing v0.2 or v0.1, DSSE, Ed25519) about a notice drop file and its ledger entry",
                        description="Writes a DSSE envelope (payloadType application/vnd.in-toto+json) whose Statement names the drop file's "
@@ -603,9 +615,12 @@ def _main(argv: List[str] = None) -> int:
 
     if a.cmd == "keygen":
         try:
-            r = keygen(a.path)
+            r = keygen(a.path, a.alg)
         except FileExistsError:   # the refusal (O_EXCL): an existing key is never overwritten — one line, no traceback
             _say(f"keygen refused: {a.path} already exists (an existing key is never overwritten)\n")
+            return 1
+        except RuntimeError as e:   # composite, and no ML-DSA here
+            _say(f"keygen: {e}\n")
             return 1
         _p(r); return 0
     if a.cmd == "schema":
@@ -784,12 +799,21 @@ def _main(argv: List[str] = None) -> int:
     if a.cmd == "seal":
         lk = _locker(a)
         prev = _load_json(a.renew) if a.renew else None
+        alg, key = "ed25519", lk.tip_key
+        if a.seal_key is not None:
+            try:
+                alg, key = load_seal_key(a.seal_key)
+            except (ValueError, OSError, RuntimeError) as e:   # RuntimeError: no ML-DSA here
+                p.error(f"seal --seal-key: {e}")
+            seed = _seed_of(key)
+            # of a composite also its parts: the ML-DSA seed, the ECPrivateKey, the P-384 scalar in it (bytes 39 to 86)
+            _refuse_if_argv_holds(seed, *((seed[:32], seed[32:], seed[39:87]) if alg == SEAL_COMPOSITE else ()))
         from .rfc3161_token import TokenRefused
         if a.print_imprint:
-            if a.tip_key is None:
-                p.error("seal --print-imprint: give --tip-key (the imprint names the sealing key; an ephemeral key is made at seal time)")
+            if a.tip_key is None and a.seal_key is None:
+                p.error("seal --print-imprint: give --seal-key or --tip-key (the imprint names the sealing key; an ephemeral key is made at seal time)")
             try:
-                imp = lk.longterm_anchor_imprint(a.pack_sha3, previous=prev, tsa_hash=a.tsa_hash)
+                imp = lk.longterm_anchor_imprint(a.pack_sha3, alg=alg, key=key, previous=prev, tsa_hash=a.tsa_hash)
             except ValueError as e:
                 _p({"imprint": None, "reasons": [str(e)[:400]]}); return 1
             _p({"anchor": "cra-lta-time-anchor/1", "tsa_hash": a.tsa_hash, "imprint_hex": imp,
@@ -809,8 +833,7 @@ def _main(argv: List[str] = None) -> int:
             from .time_anchor import TimeAnchorNotRun, make_timestamp_trust_fn
             try:
                 trial = LongTermEvidence.from_dict(copy.deepcopy(lk._longterm_chain(a.pack_sha3, prev, False).to_dict()))
-                k = lk.tip_key
-                trial.seal(Signer("ed25519", key=k) if k is not None else Signer("ed25519"), None, ts_source="rfc3161",
+                trial.seal(Signer(alg, key=key), None, ts_source="rfc3161",
                            token_b64=a.token_b64)
                 fn = make_timestamp_trust_fn(trial, a.tsa_cert)
                 ok = fn(trial.records[-1])
@@ -824,7 +847,7 @@ def _main(argv: List[str] = None) -> int:
                 _p({"sealed": False, "reasons": ["the token is refused under the pinned TSA certificates; nothing recorded"],
                     "time_anchor_log": fn.log}); return 1
         try:
-            d = lk.seal_longterm(a.pack_sha3, ts_source=a.ts_source, previous=prev, token_b64=a.token_b64)
+            d = lk.seal_longterm(a.pack_sha3, alg=alg, key=key, ts_source=a.ts_source, previous=prev, token_b64=a.token_b64)
         except TokenRefused as e:
             _p({"sealed": False, "reasons": [str(e)[:400]]}); return 1
         lte = LongTermEvidence.from_dict(d)

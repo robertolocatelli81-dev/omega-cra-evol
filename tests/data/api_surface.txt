@@ -158,9 +158,12 @@ longterm.LongTermEvidence.from_dict(cls, d: Dict) -> 'LongTermEvidence'
 longterm.NIST_IR_8547_DEPRECATED_AFTER: const
 longterm.NIST_IR_8547_DISALLOWED_AFTER: const
 longterm.REGISTRY: const
+longterm.SEAL_COMPOSITE: const
+longterm.SEAL_CTX: const
 longterm.Signer: class()
 longterm.Signer.__init__(self, alg: str, key: Optional[tuple]=None)
 longterm.Signer.sign(self, msg: bytes) -> str
+longterm.load_seal_key(path: str) -> Tuple[str, Tuple[Any, str]]
 longterm.register_algorithm(name: str, gen: Callable, sign: Callable, verify: Callable) -> None
 longterm.register_hash(name: str, ctor: Callable) -> None
 notice_check.MAX_DROP_BYTES: const
@@ -269,7 +272,7 @@ signing.SIG_KIND: const
 signing.TIP_KIND: const
 signing.WEAK_ED25519_KEYS: const
 signing.is_instant(s: Any) -> bool
-signing.keygen(path: str) -> Dict[str, str]
+signing.keygen(path: str, alg: str='ed25519') -> Dict[str, str]
 signing.load_key(path: str) -> Tuple[Any, str]
 signing.pack_digest(pack: Dict[str, Any]) -> str
 signing.sidecar_fields_ok(side: Dict[str, Any]) -> bool
