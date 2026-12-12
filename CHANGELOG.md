@@ -62,6 +62,14 @@
   the test of `id-MLDSA65-ECDSA-P384-SHA512`, the algorithm of a seal (`tests/data/rfc10073_appendix_e_p384.json`), verified
   with and without context at each run; the module verifies the three signatures of the appendix that it knows
   (measured on 2026-12-11 from cryptovalid-opencore's copy of the RFC), and cryptovalid-opencore tests that at each run.
+- CI: the cryptovalid-opencore 0.15.0 wheel of the interoperability test was installed from its release URL without a
+  hash; pip now checks `#sha256=7d09c5ac…07f3` (the release's SHA256SUMS, GitHub's asset digest and the downloaded
+  file agree, 2026-12-12).
+- It updates itself (it proposes, it does not apply): Dependabot every week for the Actions, pip, Go, Cargo and the
+  container; the CI also runs every Thursday; `SOURCES.json` lists the releases the CI downloads (gitleaks,
+  cyclonedx-cli, the cryptovalid-opencore wheel) and the draft of the receipt, and `.github/workflows/sources-drift.yml`
+  checks them every Thursday with `fonti.py` of omega-nucleo-comune. On 2026-12-12 gitleaks (v8.24.3 -> v8.30.1),
+  cryptovalid-opencore (v0.15.0 -> v0.31.0) and draft-krausz (03 -> 04) had moved; each update is a change of its own.
 
 ## 0.14.0 — 2026-12-07 — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields
 

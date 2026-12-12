@@ -1,0 +1,40 @@
+{
+  "format": "omega-sources/1",
+  "sources": [
+    {
+      "id": "gitleaks",
+      "kind": "github-release",
+      "ref": "gitleaks/gitleaks",
+      "pinned": "v8.24.3",
+      "why": "secret scan of every push (.github/workflows, release binary and checksum pinned)"
+    },
+    {
+      "id": "cyclonedx-cli",
+      "kind": "github-release",
+      "ref": "CycloneDX/cyclonedx-cli",
+      "pinned": "v0.33.1",
+      "why": "validation of the SBOM exports in the CI"
+    },
+    {
+      "id": "cryptovalid-opencore",
+      "kind": "github-release",
+      "ref": "robertolocatelli81-dev/cryptovalid-opencore",
+      "pinned": "v0.15.0",
+      "why": "the cryptovalid wheel the CI installs (.github/workflows)"
+    },
+    {
+      "id": "d-krausz-verification-state",
+      "kind": "ietf-draft",
+      "ref": "draft-krausz-verification-state",
+      "pinned": "03 Active",
+      "why": "verification state (spec/RECEIPT.md)"
+    },
+    {
+      "id": "omega-nucleo-fonti",
+      "kind": "github-commit",
+      "ref": "robertolocatelli81-dev/omega-nucleo-comune@main:fonti.py",
+      "pinned": "58268c0b80fc66f3bd18c433619b5de7e36a5261",
+      "why": "this check itself (.github/workflows/sources-drift.yml checks out fonti.py at this commit)"
+    }
+  ]
+}
