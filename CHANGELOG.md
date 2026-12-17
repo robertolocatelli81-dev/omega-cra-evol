@@ -4,6 +4,15 @@
 
 ### Time anchors
 
+- **openssl never from the current folder (security, Windows above all).** Since 0.12.0 the time anchor found openssl
+  with `shutil.which("openssl")`: on Windows that looks in the current folder before PATH, and on every system an empty
+  or relative PATH entry is the current folder, so an `openssl` placed where a check runs would have been the one that
+  answered it. `time_anchor._openssl_exe` (as omega-nucleo-comune `which_absolute`) sets aside a result that is not an
+  absolute path and then searches only the absolute folders of PATH; none there is "openssl absent", as before.
+  `tests/test_openssl_not_cwd_20261217.py`: 3 tests (a real empty PATH entry with an openssl planted in the current
+  folder on POSIX, a simulated Windows answer `.\openssl.EXE`); both cases are red when the helper returns what
+  `shutil.which` returns.
+- `SOURCES.json` is in the sdist (it was not: `tests/test_sdist_20261115.py` was red on this branch).
 - **MD5 and SHA-1 (security).** Until 0.14.0 a token whose TSA certificate was signed with MD5 was attested
   (`temporal_trust: "verified"`): `openssl ts -verify` and `openssl verify` accept such a link at their default security
   level for these commands. RFC 6151 §2 (Informational, March 2011): MD5 is no longer acceptable where collision

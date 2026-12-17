@@ -193,7 +193,7 @@ class PinsAndDigests(unittest.TestCase):
     def test_an_openssl_that_crashes_gives_no_verdict(self):
         for code, system, crash in ((-11, "posix", True), (0xC0000005, "nt", True), (0xC0000005, "posix", False), (1, "nt", False)):
             p = mock.Mock(returncode=code, stdout=b"Verification: FAILED\n", stderr=b"")
-            with mock.patch.object(TA.shutil, "which", return_value="openssl"), mock.patch.object(TA.subprocess, "run", return_value=p), \
+            with mock.patch.object(TA, "_openssl_exe", return_value="openssl"), mock.patch.object(TA.subprocess, "run", return_value=p), \
                     mock.patch.object(TA.os, "name", system):
                 if crash:
                     self.assertRaises(TA.TimeAnchorNotRun, TA._openssl, ["ts", "-verify"], 5)

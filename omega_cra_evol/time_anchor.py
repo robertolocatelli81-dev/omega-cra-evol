@@ -114,8 +114,34 @@ def _is_certificate_der(der: bytes) -> bool:
     return tags == [0x30, 0x30, 0x03]
 
 
-def _openssl(args: List[str], timeout: float) -> subprocess.CompletedProcess:
+_WINDOWS_ABSOLUTE = re.compile(r"[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]")   # C:\x, or \\server\share
+
+
+def _is_absolute(path: str) -> bool:
+    return _WINDOWS_ABSOLUTE.match(path) is not None if os.name == "nt" else os.path.isabs(path)
+
+
+def _openssl_exe() -> Optional[str]:
+    """openssl from PATH, never from the current folder (as omega-nucleo-comune `which_absolute`). On Windows
+    shutil.which looks in the current folder before PATH, and on every system an empty or relative PATH entry is the
+    current folder: an openssl placed where a check runs would be the one that answers it. A result that is not an
+    absolute path is set aside, and then only the absolute folders of PATH are searched. None when there is none."""
     exe = shutil.which("openssl")
+    if exe is None or _is_absolute(exe):
+        return exe        # none anywhere, or one of an absolute folder
+    names = ["openssl" + e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e] \
+        if os.name == "nt" else ["openssl"]
+    for folder in os.environ.get("PATH", "").split(os.pathsep):
+        if _is_absolute(folder):
+            for n in names:
+                path = os.path.join(folder, n)
+                if os.path.isfile(path) and os.access(path, os.X_OK):
+                    return path
+    return None
+
+
+def _openssl(args: List[str], timeout: float) -> subprocess.CompletedProcess:
+    exe = _openssl_exe()
     if not exe:
         raise TimeAnchorNotRun("openssl absent: the token's signature and TSA cannot be checked here")
     try:
