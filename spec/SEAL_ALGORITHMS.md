@@ -37,8 +37,9 @@ hex. Up to 0.14.0 the package had one algorithm, `ed25519`, which its default po
    (`ValueError`; exit 1 of `cra verify-seal`), also for `cra seal --renew`, whose file may not repeat a key. Until
    0.14.0 they were accepted without a word. So is, from 0.15.0, a known field with a value that `seal` never writes
    (`record <i>: value not of the closed record: …`): `t` other than Python's `repr` of a finite float, `ts_source` other than
-   `asserted`, `ots`, `rfc3161` (0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source`, any string, with a token: a seal
-   of those releases with another name verified until 0.14.0 and fails from 0.15.0), an `ots` or `rfc3161` record without `token_b64`, `anchor` other than
+   `asserted`, `ots`, `rfc3161`, except the form 0.1.0 to 0.8.0 wrote (the name given to `cra seal --ts-source`, any non-empty
+   string, always with a non-empty `token_b64`): such a record keeps verifying, is listed in the result's `legacy_ts_source`,
+   and its time is never attested (only `rfc3161` is); an `ots` or `rfc3161` record without `token_b64`, `anchor` other than
    `cra-lta-time-anchor/1`, `ephemeral_key` not a boolean, `rehash` or `token_b64` not a string. An absent `ts_source`,
    `ephemeral_key`, `rehash` or `hash` is read as before. `cra seal --renew` refuses a file that holds no record to renew.
 

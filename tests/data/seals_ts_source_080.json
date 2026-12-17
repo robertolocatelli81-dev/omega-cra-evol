@@ -1,0 +1,40 @@
+{
+ "RFC3161": {
+  "evidence_digest": "855b51d4ce9b073df6af4fe2b9611c551172236eeaeb2aff129504024550d108",
+  "format": "CRA-LTA-1",
+  "records": [
+   {
+    "alg": "ed25519",
+    "ephemeral_key": true,
+    "hash": "sha3-256",
+    "pub": "a6cd08bf998462fd0ee4431e4bd8c746a5bed5f002be82026e0f5a25ce750467",
+    "rehash": "",
+    "sig": "39f4a47f32da88ac4ba5ecad297509e3d1797dcf6bd6471462190050815773c64a5bda1011b710f5c9761d1d786d413a6c988a2c6a3acc6dd446a2157ab8d90d",
+    "t": "1763000000.0",
+    "token_b64": "YSB0b2tlbiBvZiAwLjguMCwgbm90IHBhcnNlZCBieSBpdA==",
+    "token_sha3": "4b353d108199c36e62861dcb3c7fb25b2425253dfe7dc03e5f918a00dfcf846a",
+    "ts_source": "RFC3161"
+   }
+  ],
+  "spec_ref": "RFC 4998 ERS / eIDAS LTA (open implementation, not a certified ERS)"
+ },
+ "tsa": {
+  "evidence_digest": "9b06eccd64690adc93a9a5de75a2383c5f48fed183dd6699a576559b734c2dfc",
+  "format": "CRA-LTA-1",
+  "records": [
+   {
+    "alg": "ed25519",
+    "ephemeral_key": true,
+    "hash": "sha3-256",
+    "pub": "689a1221d6f86f3fe7d0f3d4be49ef4aad830fbd483a07ca879479969eed36cf",
+    "rehash": "",
+    "sig": "d5ab81b7ea29d52a4eb3a13866bb320bab26d6c69d71e9206192a33d813a0fd4f4079f1c2dac337acc0d065c947b16222205a9016b4fab4d90ff17c7a9ee2a07",
+    "t": "1763000000.0",
+    "token_b64": "YSB0b2tlbiBvZiAwLjguMCwgbm90IHBhcnNlZCBieSBpdA==",
+    "token_sha3": "4b353d108199c36e62861dcb3c7fb25b2425253dfe7dc03e5f918a00dfcf846a",
+    "ts_source": "tsa"
+   }
+  ],
+  "spec_ref": "RFC 4998 ERS / eIDAS LTA (open implementation, not a certified ERS)"
+ }
+}

@@ -71,8 +71,10 @@
 - **A verdict changes:** a field no release ever wrote, in a seal or in one of its records, or another `format`, was accepted without a
   word (measured on 0.14.0); it is now a failure, and a `--renew` file with a repeated key is refused (`spec/SEAL_ALGORITHMS.md` §6).
   So was a known field with a value no release since 0.9.0 writes (`t` of `nan`, a `ts_source` or an `anchor` of another name).
-  0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source` (any string, with a token): a seal of those releases with a
-  name other than `asserted`, `ots`, `rfc3161` verified until 0.14.0 and now fails.
+  0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source` (any non-empty string, always with its token): such a record
+  keeps verifying, as SUPPORT.md promises for evidence already written, and the result lists it in `legacy_ts_source`; its
+  time is never attested. `tests/test_legacy_ts_source_20261217.py`: two seals made by the code of v0.8.0 (`tsa`,
+  `RFC3161`) verify; a name without its token, an empty or non-string name, and a changed name stay refused.
 - **Fixed:** `cra seal --renew F` with `null`, `{}`, `[]` or a seal without records in F made a new chain of one record, exit 0, which
   `cra verify-seal` then read in place of the seal to renew (measured on 0.14.0). It is now refused, and nothing is recorded.
 - 0.14.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).

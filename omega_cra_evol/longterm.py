@@ -45,6 +45,15 @@ ANCHOR = "cra-lta-time-anchor/1"
 ANCHOR_OWN = ("alg", "anchor", "ephemeral_key", "hash", "pub", "rehash", "ts_source")   # §2: the fields before the token
 _RECORD_FIELDS = frozenset(ANCHOR_OWN + ("sig", "t", "token_b64", "token_sha3"))   # spec/SEAL_ALGORITHMS.md §6
 TS_SOURCES = ("asserted", "ots", "rfc3161")
+
+
+def _legacy_ts_source(rec: Dict[str, Any]) -> bool:
+    """spec/SEAL_ALGORITHMS.md §6: 0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source`, any string, and a
+    record whose name was not "asserted" always carried its token. Such a record keeps verifying (SUPPORT.md: evidence
+    already written keeps verifying); the result lists it in `legacy_ts_source`. Its time is never attested: only
+    "rfc3161" is (spec/TIME_ANCHOR.md)."""
+    source, tok = rec.get("ts_source"), rec.get("token_b64")
+    return isinstance(source, str) and source not in TS_SOURCES and source != "" and isinstance(tok, str) and tok != ""
 ANCHOR_HASHES: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {"sha256": hashlib.sha256, "sha3-256": hashlib.sha3_256}
 
 
@@ -57,7 +66,7 @@ def _odd_values(rec: Dict[str, Any]) -> List[str]:
             "rehash": isinstance(rec.get("rehash", ""), str),
             "t": math.isfinite(t) and rec["t"] == repr(t),
             "token_b64": isinstance(tok, str) or ("token_b64" not in rec and source not in ("ots", "rfc3161")),
-            "ts_source": source in TS_SOURCES}
+            "ts_source": source in TS_SOURCES or _legacy_ts_source(rec)}
     return sorted(k for k, ok in fine.items() if not ok)
 
 
@@ -338,6 +347,7 @@ class LongTermEvidence:
             odd = _odd_values(rec)
             if odd:
                 reasons.append(f"record {i}: value not of the closed record: {odd!r}")
+        legacy = [i for i, rec in enumerate(self.records) if _legacy_ts_source(rec)]
         unchecked: List[int] = []
         for i, rec in enumerate(self.records):
             if rec["alg"] not in REGISTRY:
@@ -383,6 +393,7 @@ class LongTermEvidence:
                            {r.get("hash", DEFAULT_HASH) for r in self.records if r.get("hash", DEFAULT_HASH) not in policy.broken_after})
         return {"ok": not reasons, "reasons": reasons, "chain_len": len(self.records),
                 **({"signatures_not_checked": unchecked} if unchecked else {}),
+                **({"legacy_ts_source": legacy} if legacy else {}),
                 "algorithms": [r["alg"] for r in self.records], "temporal_trust": temporal,
                 "policy_note": ("every algorithm has an expiry in the policy" if not unpoliced else
                                 f"no expiry in the policy for {unpoliced}: their trust is NOT bounded in time")}
