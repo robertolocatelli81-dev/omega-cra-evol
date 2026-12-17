@@ -95,10 +95,14 @@ reason, written to `fn.log`, and the function returns `False`:
    `"1.0"` are refused, though `float()` reads them as the same number);
 7. `signature_invalid` — the token's CMS signature does not verify (`openssl cms -verify -noverify`, with the pinned
    certificates as candidate signers; the certificate it verified with is the signer certificate of step 8). From
-   0.15.0 also a token whose signature verifies and is made over MD2, MD4, MD5 or SHA-1 (the `digestAlgorithm` of a
-   SignerInfo, RFC 5652 §5.3), or whose `digestAlgorithm` this package does not read: `-auth_level` of step 8 looks at
-   the certificates of the chain, not at the token's own signature (measured on 2026-12-17 with OpenSSL 3.0.22: until
-   then a token signed by an RSA key over MD5 or SHA-1, under a chain signed with SHA-256, was attested);
+   0.15.0 also a token whose signature verifies and is made over anything but SHA-2 or SHA-3 (the `digestAlgorithm` of
+   each SignerInfo, RFC 5652 §5.3, must be one of the ten identifiers 2.16.840.1.101.3.4.2.1 to 2.16.840.1.101.3.4.2.10:
+   SHA-256, SHA-384, SHA-512, SHA-224, SHA-512/224, SHA-512/256, SHA3-224, SHA3-256, SHA3-384, SHA3-512), or whose
+   `digestAlgorithm` this package does not read: `-auth_level` of step 8 looks at the certificates of the chain, not at
+   the token's own signature (measured on 2026-12-17 with OpenSSL 3.0.22: until then a token signed by an RSA key over
+   MD5 or SHA-1, under a chain signed with SHA-256, was attested). The list is closed because openssl also reads the
+   identifier of a signature there as its digest (sha1WithRSAEncryption as SHA-1, md5WithRSAEncryption as MD5; measured
+   on 2026-12-17 with OpenSSL 3.0.22);
    **`signer_certificate_absent`** (0.13.0, 18/11/2026) — the signature was not evaluated: openssl stopped at the lookup
    of the signer certificate ("signer certificate not found") AND the certificate the SignerInfo's `sid` names (RFC 5652
    §5.3: issuerAndSerialNumber, the issuer compared as in step 8 and the serial number as an integer; or

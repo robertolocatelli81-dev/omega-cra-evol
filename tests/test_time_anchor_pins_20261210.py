@@ -23,6 +23,19 @@ NO_AKI = "[ no_aki ]\nextendedKeyUsage = critical,timeStamping\nbasicConstraints
 
 
 @K.NEEDS
+def with_digest_oid(token_der, oid_value):
+    """the token with `oid_value` as the digest of its first SignerInfo and of digestAlgorithms; nothing else changes"""
+    def cat(els):
+        return b"".join(K.der(t, v) for t, v in els)
+    ci = TA._items(TA._one(token_der, 0x30))
+    sd = TA._items(TA._one(ci[1][1], 0x30))
+    si = TA._items(TA._items(sd[-1][1])[0][1])
+    alg = K.der(0x06, oid_value) + cat(TA._items(si[2][1])[1:])
+    si[2], sd[1] = (0x30, alg), (0x31, K.der(0x30, alg))
+    sd[-1] = (0x31, K.der(0x30, cat(si)))
+    return K.der(0x30, cat(ci[:1]) + K.der(0xA0, K.der(0x30, cat(sd))))
+
+
 class PinsAndDigests(unittest.TestCase):
     def setUp(self):
         self.td = tempfile.mkdtemp()
@@ -243,7 +256,25 @@ class PinsAndDigests(unittest.TestCase):
                 fn = TA.make_timestamp_trust_fn(lte, [lab.ca])
                 self.assertEqual((fn(lte.records[0]), fn.log[-1]["reason"]), (want, None if want else "signature_invalid"),
                                  (md, key_id, fn.log))
+                if md == "sha1":
+                    # the same token with sha1WithRSAEncryption written where the digest is named (the SignerInfo and
+                    # digestAlgorithms, which no signature covers): openssl verifies it as SHA-1. Attested on 9426902
+                    with open(j("re.der"), "rb") as f:
+                        alias = with_digest_oid(f.read(), bytes.fromhex("2a864886f70d010105"))
+                    with open(j("alias.der"), "wb") as f:
+                        f.write(alias)
+                    K._run("openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", j("alias.der"), "-binary",
+                           "-out", j("alias.out"))   # positive control: raises unless openssl takes the signature
+                    lte2 = LongTermEvidence(K.D)
+                    lte2.seal(s, None, ts_source="rfc3161", token_b64=base64.b64encode(alias).decode())
+                    fn = TA.make_timestamp_trust_fn(lte2, [lab.ca])
+                    self.assertFalse(fn(lte2.records[0]), fn.log)
+                    self.assertEqual((fn.log[-1]["reason"], fn.log[-1]["detail"]),
+                                     ("signature_invalid", "the token's signature is made over the algorithm "
+                                      "1.2.840.113549.1.1.5 (SignerInfo digestAlgorithm): not taken since 0.15.0"))
+                    made.append("alias")
         self.assertEqual(made[:2], ["sha256", "sha256"])
+        self.assertEqual(made.count("alias"), made.count("sha1"))
 
     def test_weak_signer_digest_case_by_case(self):
         """the rule itself, on SignedData made here: no openssl needed"""
@@ -262,8 +293,8 @@ class PinsAndDigests(unittest.TestCase):
             sd = K.der(0x02, b"\x03") + K.der(0x31, b"") + K.der(0x30, oid(K.OID_TSTINFO)) + K.der(0x31, b"".join(signer_infos))
             return K.der(0x30, oid("1.2.840.113549.1.7.2") + K.der(0xA0, K.der(0x30, sd)))
 
-        def si(digest_algorithm):
-            return K.der(0x30, K.der(0x02, b"\x01") + K.der(0x30, b"") + digest_algorithm + K.der(0x04, b"sig"))
+        def si(digest_algorithm, tag=0x30):
+            return K.der(tag, K.der(0x02, b"\x01") + K.der(0x30, b"") + digest_algorithm + K.der(0x04, b"sig"))
 
         def alg(dotted):
             return K.der(0x30, oid(dotted) + K.der(0x05, b""))
@@ -272,11 +303,22 @@ class PinsAndDigests(unittest.TestCase):
                              ("1.3.14.3.2.26", "SHA-1")):
             for tok in (token(si(alg(dotted))), token(si(alg(good)), si(alg(dotted))), token(si(alg(dotted)), si(alg(good)))):
                 self.assertIn(f"over {name} ", TA._weak_signer_digest(tok))
-        for dotted in (good, "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3", "2.16.840.1.101.3.4.2.8", "1.2.840.113549.2.55"):
+        for dotted in ["2.16.840.1.101.3.4.2.%d" % n for n in range(1, 11)]:   # SHA-2 and SHA-3: the closed list
             self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)))), dotted)
             self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)), si(alg(good)))), dotted)
+        self.assertEqual(len(TA._SIGNER_DIGESTS), 10)
+        bare = K.der(0x30, K.der(0x02, b"\x01") + K.der(0x30, b"") + alg("1.2.840.113549.2.5"))   # nothing after the digest
+        self.assertIn("over MD5 ", TA._weak_signer_digest(token(bare)))
+        # anything else is refused by its number: openssl reads the first three as SHA-1, MD5 and MD4 (None on 9426902)
+        for dotted in ("1.2.840.113549.1.1.5", "1.2.840.113549.1.1.4", "1.2.840.113549.1.1.3", "1.3.36.3.2.1",
+                       "1.2.840.10045.4.1", "2.16.840.1.101.3.4.2.11", "2.16.840.1.101.3.4.2.0", "1.2.840.113549.2.55"):
+            for tok in (token(si(alg(dotted))), token(si(alg(good)), si(alg(dotted))), token(si(alg(dotted)), si(alg(good)))):
+                self.assertEqual(TA._weak_signer_digest(tok), f"the token's signature is made over the algorithm {dotted} "
+                                                              "(SignerInfo digestAlgorithm): not taken since 0.15.0")
         for tok in (token(), token(si(K.der(0x04, b"x"))), token(si(K.der(0x30, b""))), token(si(K.der(0x30, K.der(0x04, b"x")))),
-                    token(K.der(0x04, b"x")), token(K.der(0x30, K.der(0x02, b"\x01"))), b"", b"\x30\x00", token(si(alg(good)))[:-3]):
+                    token(K.der(0x04, b"x")), token(K.der(0x30, K.der(0x02, b"\x01"))), b"", b"\x30\x00", token(si(alg(good)))[:-3],
+                    token(si(alg(good), tag=0x31)), token(si(alg(good)), si(alg(good), tag=0x31)),   # a SignerInfo that is a SET
+                    token(si(K.der(0x31, oid(good) + K.der(0x05, b""))))):                            # digestAlgorithm a SET
             self.assertIsNotNone(TA._weak_signer_digest(tok), tok.hex())
 
 

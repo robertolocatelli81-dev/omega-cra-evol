@@ -22,9 +22,12 @@
   (openssl goes up through the token's certificates first), and accepted when it does not.
 - **The token's own signature (security).** `-auth_level` looks at the certificates: a token signed by the TSA's RSA key
   over MD5 or SHA-1 (the `digestAlgorithm` of its SignerInfo), under a chain signed with SHA-256, was still attested
-  (measured on 2026-12-17 with OpenSSL 3.0.22, on 0.14.0 too). Such a token, with MD2 and MD4 too, is now
-  `signature_invalid` (spec/TIME_ANCHOR.md §5 step 7); `tests/test_time_anchor_pins_20261210.py` makes them with
-  `openssl cms -sign -md`, in both forms of `sid`. This reaches real tokens: on 2026-12-17 a token of August 2026 of a
+  (measured on 2026-12-17 with OpenSSL 3.0.22, on 0.14.0 too). A token is now `signature_invalid` (spec/TIME_ANCHOR.md §5
+  step 7) unless the `digestAlgorithm` of each of its SignerInfos is SHA-2 or SHA-3, a closed list of ten identifiers:
+  MD2, MD4, MD5 and SHA-1 are named in the detail, anything else by its identifier, because openssl reads
+  sha1WithRSAEncryption written there as SHA-1 and md5WithRSAEncryption as MD5 and verifies the token (measured on
+  2026-12-17 with OpenSSL 3.0.22). So a token signed over RIPEMD-160, attested until 0.14.0, is refused too.
+  `tests/test_time_anchor_pins_20261210.py` makes them with `openssl cms -sign -md`, in both forms of `sid`. This reaches real tokens: on 2026-12-17 a token of August 2026 of a
   public TSA, signed over SHA-1 under a SHA-256 chain, was `Verification: OK` for `openssl ts -verify -auth_level 1` at
   its own time; the tokens of a TSA that signs so are refused from this version.
 - **Pinned certificates of one name.** With two pinned CAs of the same subject and a TSA certificate without
@@ -71,10 +74,11 @@
 - **A verdict changes:** a field no release ever wrote, in a seal or in one of its records, or another `format`, was accepted without a
   word (measured on 0.14.0); it is now a failure, and a `--renew` file with a repeated key is refused (`spec/SEAL_ALGORITHMS.md` §6).
   So was a known field with a value no release since 0.9.0 writes (`t` of `nan`, a `ts_source` or an `anchor` of another name).
-  0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source` (any non-empty string, always with its token): such a record
-  keeps verifying, as SUPPORT.md promises for evidence already written, and the result lists it in `legacy_ts_source`; its
-  time is never attested. `tests/test_legacy_ts_source_20261217.py`: two seals made by the code of v0.8.0 (`tsa`,
-  `RFC3161`) verify; a name without its token, an empty or non-string name, and a changed name stay refused.
+  0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source` (any string, the empty one too, always with its token):
+  such a record keeps verifying, as SUPPORT.md promises for evidence already written, and the result lists it in
+  `legacy_ts_source`; its time is never attested. `tests/test_legacy_ts_source_20261217.py`: three seals made by the code
+  of v0.8.0 (`tsa`, `RFC3161` and the empty name) verify, and a fourth of two records gets the verdict of 0.8.0; a name without its token, a name that is not a string (only a
+  call of the Python API of those releases against its type could write one) and a changed name stay refused.
 - **Fixed:** `cra seal --renew F` with `null`, `{}`, `[]` or a seal without records in F made a new chain of one record, exit 0, which
   `cra verify-seal` then read in place of the seal to renew (measured on 0.14.0). It is now refused, and nothing is recorded.
 - 0.14.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).

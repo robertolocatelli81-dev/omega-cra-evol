@@ -301,11 +301,16 @@ def _signer_infos(token_der: bytes) -> List[tuple]:
 
 # RFC 5652 §5.3: digestAlgorithm is the hash the SignerInfo's signature is made over (of the content, then of the signed attributes)
 _WEAK_DIGESTS = {"1.2.840.113549.2.2": "MD2", "1.2.840.113549.2.4": "MD4", "1.2.840.113549.2.5": "MD5", "1.3.14.3.2.26": "SHA-1"}
+# the digests a token's signature may be made over: a closed list, SHA-2 (FIPS 180-4) and SHA-3 (FIPS 202). Anything else
+# is refused, a name of the list above or not: openssl also reads a signature identifier there as its digest
+# (sha1WithRSAEncryption as SHA-1, md5WithRSAEncryption as MD5; measured with OpenSSL 3.0.22 on 2026-12-17)
+_SIGNER_DIGESTS = frozenset("2.16.840.1.101.3.4.2.%d" % n for n in range(1, 11))
 
 
 def _weak_signer_digest(token_der: bytes) -> Optional[str]:
     """spec §5 step 7 (0.15.0): why the token's own signature is not taken, or None. A SignerInfo whose digestAlgorithm is
-    MD2, MD4, MD5 or SHA-1, or is not read here, is a reason: `-auth_level` looks at the certificates, not at this signature"""
+    not one of _SIGNER_DIGESTS (MD2, MD4, MD5 and SHA-1 are named), or is not read here, is a reason: `-auth_level` looks at
+    the certificates, not at this signature"""
     try:
         sis = _signer_infos(token_der)
         if not sis:
@@ -315,9 +320,10 @@ def _weak_signer_digest(token_der: bytes) -> Optional[str]:
             alg = _items(si[2][1]) if len(si) > 2 and si[2][0] == 0x30 else []
             if not alg or alg[0][0] != 0x06:
                 return "a SignerInfo's digestAlgorithm is not read"
-            weak = _WEAK_DIGESTS.get(_oid_of(alg[0][1]))
-            if weak is not None:
-                return f"the token's signature is made over {weak} (SignerInfo digestAlgorithm): not taken since 0.15.0"
+            oid = _oid_of(alg[0][1])
+            if oid not in _SIGNER_DIGESTS:
+                return (f"the token's signature is made over {_WEAK_DIGESTS.get(oid, 'the algorithm ' + oid)} "
+                        "(SignerInfo digestAlgorithm): not taken since 0.15.0")
     except (TokenRefused, IndexError, ValueError):
         return "a SignerInfo's digestAlgorithm is not read"
     return None
@@ -662,7 +668,7 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
                                           "token nor pinned (pin the TSA certificate; ETSI EN 319 102-1 §5.2.3.3)"})
                     return False
                 return no("signature_invalid", err.decode("utf-8", "replace").strip()[-200:])
-            weak = _weak_signer_digest(der)   # §5 step 7 (0.15.0): a signature openssl verified, made over MD5 or SHA-1
+            weak = _weak_signer_digest(der)   # §5 step 7 (0.15.0): a signature openssl verified, not made over SHA-2 or SHA-3
             if weak is not None:
                 return no("signature_invalid", weak)
             at = int(gen_time_seconds(gen))

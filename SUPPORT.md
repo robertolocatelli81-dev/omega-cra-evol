@@ -21,7 +21,11 @@ confidential, so that the answer serves the next person.
   not be kept. This will be revised at 1.0 ([API.md](API.md), "When 1.0").
 - **Upgrading is meant to be safe**: within major version 0 the stable API breaks only in a minor release, after a
   deprecation period (API.md), and **evidence already written keeps verifying**: a pack, ledger or attestation made
-  by an earlier release is accepted by later ones, because a format changes only under a new identifier.
+  by an earlier release is accepted by later ones, because a format changes only under a new identifier. The
+  exception is a security fix: when a release stops trusting something, evidence that rested on it no longer verifies,
+  and `CHANGELOG.md` names it (0.15.0: a time-stamp token signed over anything but SHA-2 or SHA-3, or under a
+  certificate signed with MD5 or SHA-1, is no longer attested; a seal record whose `ts_source` is not a string, which
+  only a call of the Python API of 0.1.0 to 0.8.0 against its type could write, is refused).
 - **Python**: versions 3.9 to 3.14 are tested in CI on every push and pull request. `requires-python` is `>=3.9`;
   other versions are expected to work and are not claimed until CI runs them.
 - **Platforms**: CI runs the whole suite on Linux, macOS and Windows (GitHub-hosted runners).

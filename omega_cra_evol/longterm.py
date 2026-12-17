@@ -48,12 +48,13 @@ TS_SOURCES = ("asserted", "ots", "rfc3161")
 
 
 def _legacy_ts_source(rec: Dict[str, Any]) -> bool:
-    """spec/SEAL_ALGORITHMS.md §6: 0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source`, any string, and a
-    record whose name was not "asserted" always carried its token. Such a record keeps verifying (SUPPORT.md: evidence
-    already written keeps verifying); the result lists it in `legacy_ts_source`. Its time is never attested: only
-    "rfc3161" is (spec/TIME_ANCHOR.md)."""
+    """spec/SEAL_ALGORITHMS.md §6: 0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source`, any string, the empty
+    one too, and a record whose name was not "asserted" always carried its token. Such a record keeps verifying
+    (SUPPORT.md: evidence already written keeps verifying); the result lists it in `legacy_ts_source`. Its time is never
+    attested: only "rfc3161" is (spec/TIME_ANCHOR.md). A name that is not a string, which only a call of the Python API
+    of those releases against its type could write, stays refused."""
     source, tok = rec.get("ts_source"), rec.get("token_b64")
-    return isinstance(source, str) and source not in TS_SOURCES and source != "" and isinstance(tok, str) and tok != ""
+    return isinstance(source, str) and source not in TS_SOURCES and isinstance(tok, str) and tok != ""
 ANCHOR_HASHES: Dict[str, Callable[[bytes], "hashlib._Hash"]] = {"sha256": hashlib.sha256, "sha3-256": hashlib.sha3_256}
 
 
