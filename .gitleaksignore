@@ -4,3 +4,9 @@ cfd9f11d6c15411a7e2fb6c98ed8eb347b76a733:verifiers/differential.py:generic-api-k
 # gitleaks false positive, reviewed 18/11/2026: SIGNING.md line 14 of d9d4aff is the SHA-256 of the PUBLIC release key
 # (sha256 of the 32 bytes 86db2b72…706440b printed on line 13 = 7a72250f…72007092) — not a secret.
 d9d4affdbb74d4f9ad85c63f52a2f5c7e3e3da7b:SIGNING.md:generic-api-key:14
+# gitleaks false positive, reviewed 17/12/2026: tests/data/seals_ts_source_080.json, token_b64 is the base64 of the ASCII
+# sentence "a token of 0.8.0, not parsed by it" and token_sha3 its SHA3-256; the seals hold public keys only — not secrets.
+da54f51eb594e70e837af240f3662d3957b9c1e9:tests/data/seals_ts_source_080.json:generic-api-key:14
+da54f51eb594e70e837af240f3662d3957b9c1e9:tests/data/seals_ts_source_080.json:generic-api-key:15
+da54f51eb594e70e837af240f3662d3957b9c1e9:tests/data/seals_ts_source_080.json:generic-api-key:33
+da54f51eb594e70e837af240f3662d3957b9c1e9:tests/data/seals_ts_source_080.json:generic-api-key:34
