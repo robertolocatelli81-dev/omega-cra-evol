@@ -38,7 +38,10 @@ class TestInteropCryptovalid(unittest.TestCase):
         r = verifier.verify_ledger(led); self.assertEqual(r["verdict"], "PASS", r.get("parse_errors"))
         if key is not None and hasattr(verifier, "verify_ledger") and "trusted_pubkey_hex" in verifier.verify_ledger.__code__.co_varnames:
             r2 = verifier.verify_ledger(led, trusted_pubkey_hex=key[1], require_tip=True); self.assertEqual(r2["verdict"], "PASS", r2.get("parse_errors"))
-            lines = open(led).read().split("\n"); open(led, "w").write("\n".join(lines[:-2]) + "\n")
+            with open(led, encoding="utf-8", newline="") as f:
+                lines = f.read().split("\n")
+            with open(led, "w", encoding="utf-8", newline="") as f:
+                f.write("\n".join(lines[:-2]) + "\n")
             self.assertEqual(verifier.verify_ledger(led, trusted_pubkey_hex=key[1])["verdict"], "FAIL")   # truncation seen via the tip
         shutil.rmtree(d, ignore_errors=True)
 

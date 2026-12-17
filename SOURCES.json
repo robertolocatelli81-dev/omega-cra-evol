@@ -5,7 +5,7 @@
       "id": "gitleaks",
       "kind": "github-release",
       "ref": "gitleaks/gitleaks",
-      "pinned": "v8.24.3",
+      "pinned": "v8.30.1",
       "why": "secret scan of every push (.github/workflows, release binary and checksum pinned)"
     },
     {
@@ -19,21 +19,21 @@
       "id": "cryptovalid-opencore",
       "kind": "github-release",
       "ref": "robertolocatelli81-dev/cryptovalid-opencore",
-      "pinned": "v0.15.0",
+      "pinned": "v0.32.0",
       "why": "the cryptovalid wheel the CI installs (.github/workflows)"
     },
     {
       "id": "d-krausz-verification-state",
       "kind": "ietf-draft",
       "ref": "draft-krausz-verification-state",
-      "pinned": "03 Active",
+      "pinned": "04 Active",
       "why": "verification state (spec/RECEIPT.md)"
     },
     {
       "id": "omega-nucleo-fonti",
       "kind": "github-commit",
       "ref": "robertolocatelli81-dev/omega-nucleo-comune@main:fonti.py",
-      "pinned": "58268c0b80fc66f3bd18c433619b5de7e36a5261",
+      "pinned": "7f2abea28a98e2c5972e202340a13456ccaf144d",
       "why": "this check itself (.github/workflows/sources-drift.yml checks out fonti.py at this commit)"
     }
   ]

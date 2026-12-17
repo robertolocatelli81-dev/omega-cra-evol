@@ -34,7 +34,8 @@ The 0.5.1 layers are still all reported on a refused pack (the layers after a re
 `states_vocabulary` is `"cra-evidence/states-1"`, the identifier of the vocabulary this text defines; an identifier
 never changes meaning (a change of a state or of a reason is a new identifier), and it is not renamed with the project
 (omega-cra-evol since 0.10.0). It is aligned with
-draft-krausz-verification-state-03 §3.1, §3.3, §5.4.2 (an individual Internet-Draft, work in progress) and with
+draft-krausz-verification-state-04 §3.1, §3.3, §5.4.2 (an individual Internet-Draft, work in progress; §3.1, the four
+states, is word for word that of -03, read on 2026-12-17) and with
 ap2-evidence-pack 1.6.0 SPEC §6.9; neither is the identifier.
 
 `states` (admitted packs) is a closed object with exactly five subjects. Each is `{"state": S, "reasons": [R, ...]}`
