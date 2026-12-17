@@ -29,6 +29,16 @@ class TestOpensslNotFromTheCurrentFolder(unittest.TestCase):
                     self.assertEqual(T._openssl_exe(), os.path.join(good, "openssl"))
                 with mock.patch.dict(os.environ, {"PATH": os.pathsep}):
                     self.assertIsNone(T._openssl_exe())          # only the planted one: none, not that one
+                # among the absolute folders: a folder named openssl and a file that cannot be executed are passed over
+                with tempfile.TemporaryDirectory() as a, tempfile.TemporaryDirectory() as b:
+                    os.mkdir(os.path.join(a, "openssl"))
+                    with open(os.path.join(b, "openssl"), "w", encoding="utf-8") as f:
+                        f.write("not a program\n")
+                    os.chmod(os.path.join(b, "openssl"), 0o644)
+                    with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(("", a, b, good))}):
+                        self.assertEqual(T._openssl_exe(), os.path.join(good, "openssl"))
+                    with mock.patch.dict(os.environ, {"PATH": os.pathsep.join(("", a, b))}):
+                        self.assertIsNone(T._openssl_exe())
             finally:
                 os.chdir(here)
 
@@ -43,6 +53,12 @@ class TestOpensslNotFromTheCurrentFolder(unittest.TestCase):
         with mock.patch.object(T.os, "name", "nt"), mock.patch.object(T.shutil, "which", return_value="openssl.EXE"), \
                 mock.patch.dict(os.environ, {"PATH": "", "PATHEXT": ".EXE"}):
             self.assertIsNone(T._openssl_exe())
+        # of a drive's current folder, of the current drive's root: not absolute; a drive with its root and a share are
+        for answer, absolute in (("C:openssl.EXE", False), ("\\openssl.EXE", False), ("/bin/openssl.EXE", False), ("bin\\openssl.EXE", False),
+                                 ("C:\\bin\\openssl.EXE", True), ("c:/bin/openssl.EXE", True), ("\\\\server\\share\\openssl.EXE", True)):
+            with mock.patch.object(T.os, "name", "nt"), mock.patch.object(T.shutil, "which", return_value=answer), \
+                    mock.patch.dict(os.environ, {"PATH": "", "PATHEXT": ".EXE"}):
+                self.assertEqual(T._openssl_exe(), answer if absolute else None, answer)
 
     def test_openssl_runs_what_openssl_exe_returns(self):
         with mock.patch.object(T, "_openssl_exe", return_value=None), self.assertRaises(T.TimeAnchorNotRun):

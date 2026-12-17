@@ -86,7 +86,8 @@ class PinsAndDigests(unittest.TestCase):
         lab = self.lab()
         _, lte = next(self.records(lab))
         real = subprocess.run
-        for code, out, want in ((0, b"Verification: OK\n", True), (0, b"Verification: FAILED\n", False), (1, b"Verification: OK\n", False)):
+        for code, out, want in ((0, b"Verification: OK\n", True), (0, b"Verification: FAILED\n", False), (1, b"Verification: OK\n", False),
+                                (0, b"Verification: OK then\n", False), (0, b"Verification: FAILED\nnot Verification: OK\n", False)):
             def run(argv, *a, **k):
                 return subprocess.CompletedProcess(argv, code, stdout=out, stderr=b"") if argv[1:2] == ["ts"] else real(argv, *a, **k)
             with mock.patch.object(TA.subprocess, "run", run):
@@ -184,7 +185,10 @@ class PinsAndDigests(unittest.TestCase):
                 (["verify"], 1, b"", so + b"usage: verify\n", True), (["verify"], 0, b"a.pem: OK\n", b"unknown option -x\n", False),
                 (["verify"], 0, b"a.pem: OK\r\n", b"", False), (["verify"], 0, b"", b"a.pem: OK\n", True),
                 (["cms", "-verify"], 0, b"", b"CMS Verification successful\n", False), (["cms", "-verify"], 0, b"", b"", True),
-                (["ts", "-verify"], 1, b"", b"Verification: FAILED\n", False), (["ts", "-verify"], 1, b"", b"no config\n", True)):
+                (["ts", "-verify"], 1, b"", b"Verification: FAILED\n", False), (["ts", "-verify"], 1, b"", b"no config\n", True),
+                (["ts", "-verify"], 1, b"", b"x Verification: FAILED\n", True), (["ts", "-verify"], 0, b"x Verification: OK\n", b"", True),
+                (["ts", "-verify"], 0, b"a\nVerification: OK\n", b"", False),
+                (["cms", "-verify"], 0, b"CMS Verification successful\n", b"", True)):
             with self.subTest(args=args, code=code, out=out, err=err):
                 self.assertEqual(TA._no_verdict(args, code, out, err) is not None, none)
         with mock.patch.object(TA.os, "name", "nt"):
@@ -199,6 +203,81 @@ class PinsAndDigests(unittest.TestCase):
                     self.assertRaises(TA.TimeAnchorNotRun, TA._openssl, ["ts", "-verify"], 5)
                 else:
                     self.assertEqual(TA._openssl(["ts", "-verify"], 5).returncode, code)
+
+    def test_pin_sets_put_a_pinned_signer_beside_each_pin(self):
+        """each pin alone, with the signer certificate only when the caller pinned it: the token may not carry it"""
+        a, b, s = b"\x30\x01a", b"\x30\x01b", b"\x30\x01s"
+        self.assertEqual(list(TA._pin_sets(TA._pem(a) + TA._pem(b) + TA._pem(s), s)),
+                         [TA._pem(a) + TA._pem(b) + TA._pem(s), TA._pem(a) + TA._pem(s), TA._pem(b) + TA._pem(s), TA._pem(s)])
+        self.assertEqual(list(TA._pin_sets(TA._pem(a) + TA._pem(b), s)), [TA._pem(a) + TA._pem(b), TA._pem(a), TA._pem(b)])
+        self.assertEqual(list(TA._pin_sets(TA._pem(a), s)), [TA._pem(a)])
+        self.assertEqual(list(TA._pin_sets(TA._pem(a) + TA._pem(b), s, loads=lambda: False)), [TA._pem(a) + TA._pem(b)])
+
+    def test_the_tokens_own_signature_over_md5_or_sha1(self):
+        """spec §5 step 7 (0.15.0): a chain signed with SHA-256, the token signed by an RSA key over MD5 or SHA-1
+        (`openssl cms -sign -md`), in both forms of `sid`. Positive control, measured on 18e8f62: attested (MD5 with the
+        issuer and serial number, SHA-1 in both forms)"""
+        lab = K.Lab(tempfile.mkdtemp(dir=self.td), "x")
+        j = lab.j
+        K._run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-keyout", j("rsa.key"), "-out", j("rsa.csr"), "-subj",
+               "/CN=x-rsa-tsa", "-config", j("req.cnf"))
+        K._run("openssl", "x509", "-req", "-in", j("rsa.csr"), "-CA", j("ca.crt"), "-CAkey", j("ca.key"), "-set_serial", "77",
+               "-sha256", "-days", "2", "-extfile", j("ext.cnf"), "-extensions", "v3_tsa", "-out", j("rsa.crt"))
+        made = []
+        for md, want in (("sha256", True), ("sha1", False), ("md5", False)):
+            for key_id in (False, True):
+                lte, s = LongTermEvidence(K.D), Signer("test-keyid")
+                with open(j("in.der"), "wb") as f:
+                    f.write(lab.token(lte.anchor_imprint(s, tsa_hash="sha256")))
+                K._run("openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", j("in.der"), "-binary", "-out", j("tst.der"))
+                try:
+                    K._run("openssl", "cms", "-sign", "-binary", "-nodetach", "-econtent_type", K.OID_TSTINFO,
+                           *(["-keyid"] if key_id else []), "-cades", "-md", md, "-nosmimecap", "-signer", j("rsa.crt"), "-inkey",
+                           j("rsa.key"), "-certfile", j("ca.crt"), "-in", j("tst.der"), "-outform", "DER", "-out", j("re.der"))
+                except subprocess.CalledProcessError:
+                    self.assertNotEqual(md, "sha256")   # an openssl that does not sign over this digest: the cases below still hold
+                    continue
+                made.append(md)
+                with open(j("re.der"), "rb") as f:
+                    lte.seal(s, None, ts_source="rfc3161", token_b64=base64.b64encode(f.read()).decode())
+                fn = TA.make_timestamp_trust_fn(lte, [lab.ca])
+                self.assertEqual((fn(lte.records[0]), fn.log[-1]["reason"]), (want, None if want else "signature_invalid"),
+                                 (md, key_id, fn.log))
+        self.assertEqual(made[:2], ["sha256", "sha256"])
+
+    def test_weak_signer_digest_case_by_case(self):
+        """the rule itself, on SignedData made here: no openssl needed"""
+        def oid(dotted):
+            n = [int(x) for x in dotted.split(".")]
+            out = bytes([40 * n[0] + n[1]])
+            for v in n[2:]:
+                chunk = [v & 0x7F]
+                while v > 0x7F:
+                    v >>= 7
+                    chunk.append(0x80 | (v & 0x7F))
+                out += bytes(reversed(chunk))
+            return K.der(0x06, out)
+
+        def token(*signer_infos):
+            sd = K.der(0x02, b"\x03") + K.der(0x31, b"") + K.der(0x30, oid(K.OID_TSTINFO)) + K.der(0x31, b"".join(signer_infos))
+            return K.der(0x30, oid("1.2.840.113549.1.7.2") + K.der(0xA0, K.der(0x30, sd)))
+
+        def si(digest_algorithm):
+            return K.der(0x30, K.der(0x02, b"\x01") + K.der(0x30, b"") + digest_algorithm + K.der(0x04, b"sig"))
+
+        def alg(dotted):
+            return K.der(0x30, oid(dotted) + K.der(0x05, b""))
+        good = "2.16.840.1.101.3.4.2.1"
+        for dotted, name in (("1.2.840.113549.2.2", "MD2"), ("1.2.840.113549.2.4", "MD4"), ("1.2.840.113549.2.5", "MD5"),
+                             ("1.3.14.3.2.26", "SHA-1")):
+            for tok in (token(si(alg(dotted))), token(si(alg(good)), si(alg(dotted))), token(si(alg(dotted)), si(alg(good)))):
+                self.assertIn(f"over {name} ", TA._weak_signer_digest(tok))
+        for dotted in (good, "2.16.840.1.101.3.4.2.2", "2.16.840.1.101.3.4.2.3", "2.16.840.1.101.3.4.2.8", "1.2.840.113549.2.55"):
+            self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)))), dotted)
+            self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)), si(alg(good)))), dotted)
+        for tok in (token(), token(si(K.der(0x04, b"x"))), token(si(K.der(0x30, b""))), token(si(K.der(0x30, K.der(0x04, b"x")))),
+                    token(K.der(0x04, b"x")), token(K.der(0x30, K.der(0x02, b"\x01"))), b"", b"\x30\x00", token(si(alg(good)))[:-3]):
+            self.assertIsNotNone(TA._weak_signer_digest(tok), tok.hex())
 
 
 if __name__ == "__main__":

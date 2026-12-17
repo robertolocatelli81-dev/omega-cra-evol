@@ -3,7 +3,7 @@ message: "If you use omega-cra-evol, cite it as below. It is not a conformity as
 title: "omega-cra-evol: firm-side, offline-verifiable evidence for the EU Cyber Resilience Act"
 type: software
 version: 0.15.0
-date-released: "2026-12-11"
+date-released: "2026-12-17"
 doi: 10.5281/zenodo.24172960
 identifiers:
   - type: doi

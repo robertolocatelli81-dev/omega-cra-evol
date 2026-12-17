@@ -255,6 +255,11 @@ class LongTermEvidence:
         of `verify` (omega_cra_evol.time_anchor.make_timestamp_trust_fn, with the TSA certificates the verifier
         pins)."""
         from .rfc3161_token import OID_SHA256, OID_SHA3_256, TokenRefused, check_token, gen_time_seconds, rfc3161_tstinfo
+        # spec/SEAL_ALGORITHMS.md §6: nothing is signed that `verify` would refuse as a value `seal` never writes
+        if stronger_digest is not None and not isinstance(stronger_digest, str):
+            raise ValueError("stronger_digest: a string, or None")
+        if t is not None and not math.isfinite(float(t)):
+            raise ValueError("t: a finite number of seconds")
         rehash = stronger_digest or ""
         anchor = None
         if ts_source == "rfc3161":

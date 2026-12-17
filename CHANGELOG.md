@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.15.0 — 2026-12-11 — security: no MD5 or SHA-1 link in the TSA chain; a post-quantum signature for the long-term seal
+## 0.15.0 — 2026-12-17 — security: no MD5 or SHA-1 in the TSA chain or in the token's signature, openssl never from the current folder; a post-quantum signature for the long-term seal
 
 ### Time anchors
 
@@ -12,7 +12,6 @@
   `tests/test_openssl_not_cwd_20261217.py`: 3 tests (a real empty PATH entry with an openssl planted in the current
   folder on POSIX, a simulated Windows answer `.\openssl.EXE`); both cases are red when the helper returns what
   `shutil.which` returns.
-- `SOURCES.json` is in the sdist (it was not: `tests/test_sdist_20261115.py` was red on this branch).
 - **MD5 and SHA-1 (security).** Until 0.14.0 a token whose TSA certificate was signed with MD5 was attested
   (`temporal_trust: "verified"`): `openssl ts -verify` and `openssl verify` accept such a link at their default security
   level for these commands. RFC 6151 §2 (Informational, March 2011): MD5 is no longer acceptable where collision
@@ -21,6 +20,13 @@
   is signed with MD5 or SHA-1 is now `not_issued_by_pinned_tsa`. The signature of a pinned root on itself is no link.
   A pinned TSA certificate that is itself signed with MD5 or SHA-1 is refused too when the token carries its issuer
   (openssl goes up through the token's certificates first), and accepted when it does not.
+- **The token's own signature (security).** `-auth_level` looks at the certificates: a token signed by the TSA's RSA key
+  over MD5 or SHA-1 (the `digestAlgorithm` of its SignerInfo), under a chain signed with SHA-256, was still attested
+  (measured on 2026-12-17 with OpenSSL 3.0.22, on 0.14.0 too). Such a token, with MD2 and MD4 too, is now
+  `signature_invalid` (spec/TIME_ANCHOR.md §5 step 7); `tests/test_time_anchor_pins_20261210.py` makes them with
+  `openssl cms -sign -md`, in both forms of `sid`. This reaches real tokens: on 2026-12-17 a token of August 2026 of a
+  public TSA, signed over SHA-1 under a SHA-256 chain, was `Verification: OK` for `openssl ts -verify -auth_level 1` at
+  its own time; the tokens of a TSA that signs so are refused from this version.
 - **Pinned certificates of one name.** With two pinned CAs of the same subject and a TSA certificate without
   authorityKeyIdentifier, a valid token was attested or refused depending on the order of `--tsa-cert`, because openssl
   tries one certificate of the issuer's name only (which one is not the order given on every system). When the check
@@ -40,7 +46,7 @@
 - OpenSSL as AlmaLinux and Fedora package it (Red Hat's crypto-policies) lets the system's policy allow SHA-1: after `update-crypto-policies --set LEGACY` on AlmaLinux
   9.9 (OpenSSL 3.5.9), and by default on Fedora 40 (3.2.4), a certificate signed with SHA-1 is still accepted; one signed
   with MD5 is refused there too (measured on 2026-12-11).
-- The first two change verdicts, hence a minor version. `tests/test_time_anchor_pins_20261210.py`, in both forms of `sid`: red on
+- "MD5 and SHA-1", "The token's own signature" and "Pinned certificates of one name" change verdicts, hence a minor version. `tests/test_time_anchor_pins_20261210.py`, in both forms of `sid`: red on
   0.14.0, green with OpenSSL 3.0.22 and 4.1.0. The format of a time anchor and its closed list of reasons do not change.
 - **CI.** Also on Linux and Windows on ARM64, macOS 15 and macOS on Intel, with the oldest Python published for each
   and the newest; the verifiers in the four languages on both processors. `ruff` (unused imports and names, syntax
@@ -60,13 +66,17 @@
 - **A verdict changes:** the `sig` of an `ed25519` seal record in upper case, or with white space in it, verified (measured on 0.14.0); a
   record has one spelling, lower-case hex (`spec/SEAL_ALGORITHMS.md`), and such a record is now `invalid signature`.
   `cra seal` never wrote one.
+- **Fixed:** `LongTermEvidence.seal` signed a `t` of `nan` or `inf` and a `stronger_digest` that is not a string (not reachable from
+  `cra seal`), records that `verify` now refuses: it raises `ValueError` and adds nothing.
 - **A verdict changes:** a field no release ever wrote, in a seal or in one of its records, or another `format`, was accepted without a
   word (measured on 0.14.0); it is now a failure, and a `--renew` file with a repeated key is refused (`spec/SEAL_ALGORITHMS.md` §6).
-  So was a known field with a value `cra seal` never writes (`t` of `nan`, a `ts_source` or an `anchor` of another name).
+  So was a known field with a value no release since 0.9.0 writes (`t` of `nan`, a `ts_source` or an `anchor` of another name).
+  0.1.0 to 0.8.0 wrote the name given to `cra seal --ts-source` (any string, with a token): a seal of those releases with a
+  name other than `asserted`, `ots`, `rfc3161` verified until 0.14.0 and now fails.
 - **Fixed:** `cra seal --renew F` with `null`, `{}`, `[]` or a seal without records in F made a new chain of one record, exit 0, which
   `cra verify-seal` then read in place of the seal to renew (measured on 0.14.0). It is now refused, and nothing is recorded.
 - 0.14.0 reads a seal with a composite record as `unknown algorithm`, exit 1 (measured on 2026-12-11).
-- `tests/test_seal_composite_20261211.py`, 24 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
+- `tests/test_seal_composite_20261211.py`, 26 tests. `omega_cra_evol/composite.py` is the module of cryptovalid-opencore
   0.32.0 (same author and license; the differences are listed in it). Of RFC 10073's Appendix E this repository holds
   the test of `id-MLDSA65-ECDSA-P384-SHA512`, the algorithm of a seal (`tests/data/rfc10073_appendix_e_p384.json`), verified
   with and without context at each run; the module verifies the three signatures of the appendix that it knows
@@ -74,13 +84,15 @@
 - CI: the cryptovalid-opencore wheel of the interoperability test was installed from its release URL without a
   hash; it is now the 0.32.0 wheel (was 0.15.0) and pip checks `#sha256=5e019b02…7715` (the release's SHA256SUMS,
   GitHub's asset digest and the downloaded file agree, 2026-12-17). The interoperability test passes with it.
+- `SOURCES.json` is in the sdist.
 - It updates itself (it proposes, it does not apply): Dependabot every week for the Actions, pip, Go, Cargo and the
   container; the CI also runs every Thursday; `SOURCES.json` lists the releases the CI downloads (gitleaks,
-  cyclonedx-cli, the cryptovalid-opencore wheel) and the draft of the receipt, and `.github/workflows/sources-drift.yml`
+  cyclonedx-cli, the cryptovalid-opencore wheel), the two versions it installs from PyPI by number (ruff, spdx-tools) and
+  the draft of the receipt, and `.github/workflows/sources-drift.yml`
   checks them every Thursday with `fonti.py` of omega-nucleo-comune. Its first run found four sources moved, all
   updated here (2026-12-17): gitleaks v8.24.3 -> v8.30.1 (checksum of the release compared, the download retries),
   the cryptovalid-opencore wheel v0.15.0 -> v0.32.0, draft-krausz 03 -> 04 (`spec/RECEIPT.md` now cites -04: its
-  §3.1, the four states, is word for word that of -03) and `fonti.py` itself 58268c0 -> 7f2abea.
+  §3.1, the four states, is word for word that of -03) and `fonti.py` itself 58268c0 -> 7f2abea. `ruff` was not in the list and had moved too: 0.15.12 -> 0.17.7, no new finding.
 
 ## 0.14.0 — 2026-12-07 — ENISA SRP glossary "Version 1.7" (27/11/2026); every ledger entry carries its five core fields
 

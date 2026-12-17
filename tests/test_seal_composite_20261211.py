@@ -498,5 +498,29 @@ class Composite(unittest.TestCase):
         self.assertEqual(len(json.loads(cra(d, "seal", *base, "--pack-sha3", ps, "--renew", "prev.json").stdout)["seal"]["records"]), 2)
 
 
+@unittest.skipUnless(HAVE_CRYPTO, "a seal is signed: cryptography needed")
+class WriterClosed(unittest.TestCase):
+    def test_seal_signs_nothing_that_verify_refuses(self):
+        """spec/SEAL_ALGORITHMS.md §6. Positive control, measured on 18e8f62: `seal` signed `t` of nan or inf and a `rehash`
+        that is not a string, and `verify` then refused its own record"""
+        for kw in (dict(t=float("nan")), dict(t=float("inf")), dict(t=float("-inf")), dict(t="1e400"), dict(t="nan"),
+                   dict(t=T, stronger_digest=5), dict(t=T, stronger_digest=["x"]), dict(t=T, stronger_digest=b"ab")):
+            c = L.LongTermEvidence(D)
+            with self.assertRaises(ValueError, msg=kw):
+                c.seal(L.Signer("ed25519"), **kw)
+            self.assertEqual(c.records, [], kw)
+        for kw in (dict(t=T), dict(t="1"), dict(t=T, stronger_digest="cd" * 32), dict(t=T, stronger_digest=None), dict(t=T, stronger_digest="")):
+            c = L.LongTermEvidence(D)
+            c.seal(L.Signer("ed25519"), **kw)
+            self.assertEqual(c.verify(T + 1)["reasons"], [], kw)
+
+    def test_ed25519_key_and_signature_have_one_spelling(self):
+        """lower-case hex for both: an upper-case key over the same bytes is another record, not the same one"""
+        s = L.Signer("ed25519"); sig = s.sign(b"m")
+        self.assertIs(L._ed_verify(s.pub, sig, b"m"), True)
+        for pub, sg in ((s.pub.upper(), sig), (s.pub, sig.upper()), (s.pub[:-1] + "F", sig), (" " + s.pub[1:], sig)):
+            self.assertIs(L._ed_verify(pub, sg, b"m"), False, (pub, sg))
+
+
 if __name__ == "__main__":
     unittest.main()

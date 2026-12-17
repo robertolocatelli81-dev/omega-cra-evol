@@ -94,7 +94,11 @@ reason, written to `fn.log`, and the function returns `False`:
 6. `t_not_gen_time` — `t` is not the string §3 defines (`repr` of the float of genTime: `" 1.0"`, `"+1.0"`, `"1"` for
    `"1.0"` are refused, though `float()` reads them as the same number);
 7. `signature_invalid` — the token's CMS signature does not verify (`openssl cms -verify -noverify`, with the pinned
-   certificates as candidate signers; the certificate it verified with is the signer certificate of step 8);
+   certificates as candidate signers; the certificate it verified with is the signer certificate of step 8). From
+   0.15.0 also a token whose signature verifies and is made over MD2, MD4, MD5 or SHA-1 (the `digestAlgorithm` of a
+   SignerInfo, RFC 5652 §5.3), or whose `digestAlgorithm` this package does not read: `-auth_level` of step 8 looks at
+   the certificates of the chain, not at the token's own signature (measured on 2026-12-17 with OpenSSL 3.0.22: until
+   then a token signed by an RSA key over MD5 or SHA-1, under a chain signed with SHA-256, was attested);
    **`signer_certificate_absent`** (0.13.0, 18/11/2026) — the signature was not evaluated: openssl stopped at the lookup
    of the signer certificate ("signer certificate not found") AND the certificate the SignerInfo's `sid` names (RFC 5652
    §5.3: issuerAndSerialNumber, the issuer compared as in step 8 and the serial number as an integer; or
@@ -181,6 +185,9 @@ reason, written to `fn.log`, and the function returns `False`:
      turned into UTF-8, white space at both ends removed, each run of white space made one space, ASCII letters
      lowercased; values of other types are compared as encoded; the same RDNs in the same order, each RDN the same
      attributes in any order.
+
+   openssl is the first `openssl` of an absolute folder of PATH (0.15.0): the current folder, an empty or a relative
+   PATH entry are never searched, and with none there the check is not run.
 
    An openssl that rejects one of these options, in either form, as unknown (before 3.0, or not OpenSSL) did not run the
    check: `TimeAnchorNotRun`, no verdict (`ts -verify` too from 0.15.0). From 0.15.0 neither did, in steps 7 and 8, an

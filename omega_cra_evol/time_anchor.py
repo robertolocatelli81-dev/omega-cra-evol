@@ -299,6 +299,30 @@ def _signer_infos(token_der: bytes) -> List[tuple]:
     return _items(sd[-1][1])
 
 
+# RFC 5652 §5.3: digestAlgorithm is the hash the SignerInfo's signature is made over (of the content, then of the signed attributes)
+_WEAK_DIGESTS = {"1.2.840.113549.2.2": "MD2", "1.2.840.113549.2.4": "MD4", "1.2.840.113549.2.5": "MD5", "1.3.14.3.2.26": "SHA-1"}
+
+
+def _weak_signer_digest(token_der: bytes) -> Optional[str]:
+    """spec §5 step 7 (0.15.0): why the token's own signature is not taken, or None. A SignerInfo whose digestAlgorithm is
+    MD2, MD4, MD5 or SHA-1, or is not read here, is a reason: `-auth_level` looks at the certificates, not at this signature"""
+    try:
+        sis = _signer_infos(token_der)
+        if not sis:
+            return "the token has no SignerInfo"
+        for t, v in sis:
+            si = _items(v) if t == 0x30 else []
+            alg = _items(si[2][1]) if len(si) > 2 and si[2][0] == 0x30 else []
+            if not alg or alg[0][0] != 0x06:
+                return "a SignerInfo's digestAlgorithm is not read"
+            weak = _WEAK_DIGESTS.get(_oid_of(alg[0][1]))
+            if weak is not None:
+                return f"the token's signature is made over {weak} (SignerInfo digestAlgorithm): not taken since 0.15.0"
+    except (TokenRefused, IndexError, ValueError):
+        return "a SignerInfo's digestAlgorithm is not read"
+    return None
+
+
 def _signer_named_by_key_id(token_der: bytes) -> bool:
     """spec §5 step 8: the SignerInfo's sid is [0] subjectKeyIdentifier (RFC 5652 §5.3), not issuerAndSerialNumber"""
     try:
@@ -638,6 +662,9 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
                                           "token nor pinned (pin the TSA certificate; ETSI EN 319 102-1 §5.2.3.3)"})
                     return False
                 return no("signature_invalid", err.decode("utf-8", "replace").strip()[-200:])
+            weak = _weak_signer_digest(der)   # §5 step 7 (0.15.0): a signature openssl verified, made over MD5 or SHA-1
+            if weak is not None:
+                return no("signature_invalid", weak)
             at = int(gen_time_seconds(gen))
             # §5 step 8: subjectKeyIdentifier, which openssl ts cannot read; more than one ESSCertID (0.13.0), where
             # openssl ts asks every ESSCertID to be in the chain it built, which RFC 2634 §5.4 / RFC 5035 do not ask

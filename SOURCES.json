@@ -23,6 +23,20 @@
       "why": "the cryptovalid wheel the CI installs (.github/workflows)"
     },
     {
+      "id": "ruff",
+      "kind": "pypi",
+      "ref": "ruff",
+      "pinned": "0.17.7",
+      "why": "static check of every push (.github/workflows/ci.yml, job static)"
+    },
+    {
+      "id": "spdx-tools",
+      "kind": "pypi",
+      "ref": "spdx-tools",
+      "pinned": "0.8.5",
+      "why": "validation of the SPDX exports in the CI (.github/workflows/ci.yml)"
+    },
+    {
       "id": "d-krausz-verification-state",
       "kind": "ietf-draft",
       "ref": "draft-krausz-verification-state",
