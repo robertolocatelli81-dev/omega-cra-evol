@@ -128,7 +128,12 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
     def exclusive():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
         try:
-            with os.fdopen(fd, "w", encoding="utf-8") as f:
+            try:
+                f = os.fdopen(fd, "w", encoding="utf-8")
+            except OSError:
+                os.close(fd)               # Windows does not remove a file that is still open
+                raise
+            with f:
                 f.write(seed.hex())
         except OSError:
             os.unlink(path)                # a half-written seed would block the next keygen (O_EXCL)
@@ -136,7 +141,7 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
     tmp = box = None
     try:
         if os.name == "nt" and not _volume_keeps_acls(folder):
-            exclusive()                    # FAT, exFAT: no access lists on this volume, none inherited to lose
+            exclusive()                    # FAT, exFAT: no access lists there, the file is as open as the volume is
             return {"keyfile": path, "public_key_hex": pub}
         if os.name == "nt":
             box = private_tmpdir(".keygen-", folder)

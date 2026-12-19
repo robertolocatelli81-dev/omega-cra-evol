@@ -77,7 +77,9 @@
   file made with the folder's list and restricted a moment later could still be read through a handle opened in that
   moment. On a Windows volume that keeps no access lists (FAT, exFAT: FILE_PERSISTENT_ACLS of GetVolumeInformationW
   not set; when it cannot be read the volume is taken as keeping them) there is no list to inherit, and the exclusive
-  create of 0.14.0 is used. Where the file system has no hard links, on POSIX the exclusive create of 0.14.0 is used,
+  create of 0.14.0 is used: the seed there is not private, it can be read by whoever can read the volume, as before
+  (Microsoft, "GetVolumeInformationW": "the NTFS file system preserves and enforces ACLs, and the FAT file system
+  does not"; exFAT by its "File System Functionality Comparison", its flag not measured here). Where the file system has no hard links, on POSIX the exclusive create of 0.14.0 is used,
   with 0600; on a Windows volume with access lists the key is not written and the system's reason is given (before, a
   file with the folder's list). The flag is read in CI on the temporary folder (NTFS: kept) and on the FAT volume the
   CI makes (not kept). Not measured on Windows here: the test `tests/test_keygen_private_20261219.py` reads the access list

@@ -2,7 +2,8 @@
 """keygen (0.15.0): the seed file is private on every system — 0600 on POSIX, on Windows an access list of this user
 only from its birth (os.open's mode there sets only the read-only attribute: the file kept the folder's inherited list) —
 an existing path is refused untouched, and no temporary file stays, also where there are no hard links (POSIX: the
-exclusive create of 0.14.0; Windows: not written)."""
+exclusive create of 0.14.0; Windows: not written). On a Windows volume that keeps no access lists (FAT, exFAT) the
+exclusive create of 0.14.0: the file there is as open as the volume."""
 import contextlib
 import os
 import re
@@ -96,7 +97,7 @@ class KeygenPrivate(unittest.TestCase):
                 self.assertEqual(f.read(), "other")
             self.assertEqual(os.listdir(d), ["k.seed"])
 
-    @unittest.skipIf(os.name == "nt", "POSIX: on Windows a path without hard links is refused (the test below)")
+    @unittest.skipIf(os.name == "nt", "POSIX: on a Windows volume with access lists a path without hard links is refused (the test below)")
     def test_without_hard_links_the_exclusive_create(self):
         """9p, FAT, some shares: os.link raises; the key is written by the exclusive create (0600), nothing else stays;
         also under a umask that leaves the temporary file unreadable, and an existing path is still refused untouched"""
@@ -142,12 +143,38 @@ class KeygenPrivate(unittest.TestCase):
         of 0.14.0, and no access-list call"""
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "k.seed")
-            with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: False), \
+            asked = []
+            with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: asked.append(folder)), \
                     mock.patch.object(os, "link", side_effect=AssertionError("no link on such a volume")):
                 r = signing.keygen(p)
+            self.assertEqual(asked, [d])                 # the folder the file is made in, not the path of the file
             self.assertEqual(self.calls, [])
             self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
             self.assertEqual(os.listdir(d), ["k.seed"])
+
+    def test_windows_volume_without_access_lists_a_failed_write(self):
+        """the exclusive create leaves nothing when the write fails, also when the file object cannot be made: the
+        descriptor is closed first (Windows does not remove an open file: on 83bfe2c's parent the seed stayed there)"""
+        for what in ("fdopen", "write"):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "k.seed")
+                real, fds = os.fdopen, []
+
+                def fails(fd, *a, **k):
+                    fds.append(fd)
+                    if what == "fdopen":
+                        raise OSError(28, "No space left on device")
+                    f = real(fd, *a, **k)
+                    f.write = mock.Mock(side_effect=OSError(28, "No space left on device"))
+                    return f
+                with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: False), \
+                        mock.patch.object(os, "fdopen", fails), self.assertRaises(signing.OutputNotWritten) as e:
+                    signing.keygen(p)
+                self.assertIn("No space left", str(e.exception))
+                self.assertEqual(len(fds), 1, what)
+                with self.assertRaises(OSError, msg=what):       # closed: not left to the garbage collector
+                    os.fstat(fds[0])
+                self.assertEqual(os.listdir(d), [], what)
 
     def test_the_volume_flag_unknown_is_the_stricter_way(self):
         """when GetVolumeInformationW cannot be called (no kernel32 here) the answer is True: keygen keeps the private way"""
@@ -161,17 +188,45 @@ class KeygenPrivate(unittest.TestCase):
 
         class K:
             def __init__(self, path_ok, info_ok, flags):
-                self.a = (path_ok, info_ok, flags)
+                self.a, self.seen = (path_ok, info_ok, flags), []
 
-            def GetVolumePathNameW(self, *a):
+            def GetVolumePathNameW(self, name, root, size):
+                self.seen.append(name)
+                assert size == len(root) >= 261, size          # MAX_PATH + 1 at least
+                root.value = "V:\\"
                 return self.a[0]
 
             def GetVolumeInformationW(self, root, n1, n2, n3, n4, pflags, n5, n6):
+                assert root.value == "V:\\", root.value          # the root the first call gave, not the folder
                 ctypes.cast(pflags, ctypes.POINTER(ctypes.c_uint32))[0] = self.a[2]
                 return self.a[1]
-        for k, want in ((K(0, 1, 0), True), (K(1, 0, 0), True), (K(1, 1, 0x2), False), (K(1, 1, 0x8 | 0x2), True)):
+        for k, want in ((K(0, 1, 0), True), (K(1, 0, 0), True), (K(1, 1, 0x2), False), (K(1, 1, 0x8 | 0x2), True),
+                        (K(1, 1, 0xffffffff ^ 0x8), False), (K(1, 1, 0x8), True)):
             with mock.patch.object(ctypes, "WinDLL", lambda *a, **kw: k, create=True):
                 self.assertIs(signing._volume_keeps_acls("."), want, k.a)
+            self.assertEqual(k.seen, [os.path.realpath(".")])   # a whole path: a relative one is answered with the boot volume
+
+        def no_dll(*a, **kw):
+            raise OSError(126, "The specified module could not be found")
+        with mock.patch.object(ctypes, "WinDLL", no_dll, create=True):
+            self.assertIs(signing._volume_keeps_acls("."), True)
+
+    @unittest.skipUnless(hasattr(os, "symlink") and os.name != "nt", "a symbolic link made without a privilege")
+    def test_the_volume_asked_is_the_one_behind_a_link(self):
+        """the folder is resolved first (realpath): the volume is the one the files land on"""
+        import ctypes
+        seen = []
+
+        class K:
+            def GetVolumePathNameW(self, name, root, size):
+                seen.append(name)
+                return 0
+        with tempfile.TemporaryDirectory() as d:
+            os.mkdir(os.path.join(d, "real"))
+            os.symlink(os.path.join(d, "real"), os.path.join(d, "link"))
+            with mock.patch.object(ctypes, "WinDLL", lambda *a, **kw: K(), create=True):
+                self.assertIs(signing._volume_keeps_acls(os.path.join(d, "link")), True)
+            self.assertEqual(seen, [os.path.join(os.path.realpath(d), "real")])
 
     def test_the_volume_flag_measured_on_windows(self):
         """the temporary folder (NTFS) keeps access lists; the FAT volume the CI makes (CRA_FULL_DIR) does not: the
@@ -230,7 +285,7 @@ class KeygenPrivate(unittest.TestCase):
             self.assertEqual(sorted(os.listdir(os.path.join(d, "other"))), ["deep", "k.seed"])
             self.assert_private(os.path.join(d, "other", "k.seed"))
 
-    @unittest.skipIf(os.name == "nt", "POSIX: on Windows there is no second write")
+    @unittest.skipIf(os.name == "nt", "POSIX; the exclusive create of Windows is in test_windows_volume_without_access_lists_a_failed_write")
     def test_without_hard_links_a_failed_write_leaves_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "k.seed")
