@@ -137,6 +137,55 @@ class KeygenPrivate(unittest.TestCase):
             self.assertIn("Access is denied", str(e.exception))
             self.assertEqual(os.listdir(d), [])
 
+    def test_windows_volume_without_access_lists_the_exclusive_create(self):
+        """FAT, exFAT (the volume the CI fills is FAT): no access lists there, none inherited to lose; the exclusive create
+        of 0.14.0, and no access-list call"""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.seed")
+            with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: False), \
+                    mock.patch.object(os, "link", side_effect=AssertionError("no link on such a volume")):
+                r = signing.keygen(p)
+            self.assertEqual(self.calls, [])
+            self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
+            self.assertEqual(os.listdir(d), ["k.seed"])
+
+    def test_the_volume_flag_unknown_is_the_stricter_way(self):
+        """when GetVolumeInformationW cannot be called (no kernel32 here) the answer is True: keygen keeps the private way"""
+        if os.name == "nt":
+            self.skipTest("Windows: the flag is read for real (test below)")
+        self.assertIs(signing._volume_keeps_acls(tempfile.gettempdir()), True)
+
+    def test_the_volume_flag_read_or_failed(self):
+        """with a kernel32 stand-in: a call that fails (0) is True, the stricter way; the flag 0x8 decides otherwise"""
+        import ctypes
+
+        class K:
+            def __init__(self, path_ok, info_ok, flags):
+                self.a = (path_ok, info_ok, flags)
+
+            def GetVolumePathNameW(self, *a):
+                return self.a[0]
+
+            def GetVolumeInformationW(self, root, n1, n2, n3, n4, pflags, n5, n6):
+                ctypes.cast(pflags, ctypes.POINTER(ctypes.c_uint32))[0] = self.a[2]
+                return self.a[1]
+        for k, want in ((K(0, 1, 0), True), (K(1, 0, 0), True), (K(1, 1, 0x2), False), (K(1, 1, 0x8 | 0x2), True)):
+            with mock.patch.object(ctypes, "WinDLL", lambda *a, **kw: k, create=True):
+                self.assertIs(signing._volume_keeps_acls("."), want, k.a)
+
+    def test_the_volume_flag_measured_on_windows(self):
+        """the temporary folder (NTFS) keeps access lists; the FAT volume the CI makes (CRA_FULL_DIR) does not: the
+        positive control of the reader"""
+        if os.name != "nt":
+            self.skipTest("Windows only")
+        self.assertIs(signing._volume_keeps_acls(tempfile.gettempdir()), True)
+        full = os.environ.get("CRA_FULL_DIR")
+        if not full:
+            if os.environ.get("CI"):
+                self.fail("CRA_FULL_DIR not set in CI: the FAT volume was not made")
+            self.skipTest("no FAT volume named by CRA_FULL_DIR")
+        self.assertIs(signing._volume_keeps_acls(full), False)
+
     def as_windows(self, d):
         """on Windows nothing; elsewhere os.name is "nt" and _owner_only records (what, existing names of d) in self.calls"""
         self.calls = []

@@ -86,6 +86,23 @@ def _ed():
     return Ed25519PrivateKey, Ed25519PublicKey, serialization
 
 
+def _volume_keeps_acls(folder: str) -> bool:
+    """Windows: whether the volume of `folder` keeps access lists (FILE_PERSISTENT_ACLS of GetVolumeInformationW; not
+    on FAT and exFAT). True when it cannot be read: keygen then takes the stricter way"""
+    import ctypes
+    from ctypes import wintypes
+    try:
+        k = ctypes.WinDLL("kernel32", use_last_error=True)
+        root = ctypes.create_unicode_buffer(1024)
+        flags = wintypes.DWORD()
+        if not k.GetVolumePathNameW(os.path.realpath(folder), root, len(root)) or \
+                not k.GetVolumeInformationW(root, None, 0, None, None, ctypes.byref(flags), None, 0):
+            return True
+    except (AttributeError, OSError):
+        return True
+    return bool(flags.value & 0x00000008)
+
+
 def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
     """`alg`: "ed25519", or longterm.SEAL_COMPOSITE for the key of a seal (spec/SEAL_ALGORITHMS.md §3)"""
     if alg == "ed25519":
@@ -107,8 +124,20 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
     # opened in that time would keep reading: access is checked when a handle is opened).
     # The folder is the one the system resolves `path` in: abspath would cut "link/.." by text, another folder.
     folder = os.path.dirname(path) or os.curdir
+
+    def exclusive():
+        fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        try:
+            with os.fdopen(fd, "w", encoding="utf-8") as f:
+                f.write(seed.hex())
+        except OSError:
+            os.unlink(path)                # a half-written seed would block the next keygen (O_EXCL)
+            raise
     tmp = box = None
     try:
+        if os.name == "nt" and not _volume_keeps_acls(folder):
+            exclusive()                    # FAT, exFAT: no access lists on this volume, none inherited to lose
+            return {"keyfile": path, "public_key_hex": pub}
         if os.name == "nt":
             box = private_tmpdir(".keygen-", folder)
         fd, tmp = create_private(box or folder, ".keygen-", ".tmp")
@@ -122,16 +151,10 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
             raise
         except OSError:
             if os.name == "nt":
-                raise                      # no file private from its birth can be made at `path` here: not written
+                raise                      # a volume with access lists: no file private from its birth at `path`
             # shortcut: no hard links here (9p, FAT, some shares): the exclusive create of 0.14 (0600); upgrade if the
             # core gains a private create at a given path
-            fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
-            try:
-                with os.fdopen(fd, "w", encoding="utf-8") as f:
-                    f.write(seed.hex())
-            except OSError:
-                os.unlink(path)            # a half-written seed would block the next keygen (O_EXCL)
-                raise
+            exclusive()
     except FileExistsError:
         raise                              # the refusal above, not a failed write
     except OSError as e:

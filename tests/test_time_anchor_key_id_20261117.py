@@ -340,6 +340,12 @@ class KeyIdNegatives(unittest.TestCase):
         os.environ["PATH"] = bindir + os.pathsep + old
         try:
             self.assertEqual(os.path.normcase(shutil.which("openssl")), os.path.normcase(fake))   # Windows: which() puts PATHEXT's case
+            if os.name == "nt":
+                # 0.15.0: an openssl that is a batch file is not run (cmd.exe would read the arguments): the fake is
+                # refused before any verify, and the -no-CAstore case is measured on the other systems
+                with self.assertRaisesRegex(TA.TimeAnchorNotRun, "batch file"):
+                    TA.make_timestamp_trust_fn(self.lte, [self.lab.ca])(self.lte.records[0])
+                return
             fn = TA.make_timestamp_trust_fn(self.lte, [self.lab.ca])
             with self.assertRaises(TA.TimeAnchorNotRun):
                 fn(self.lte.records[0])

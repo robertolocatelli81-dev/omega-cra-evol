@@ -75,9 +75,12 @@
   existing path is still refused untouched, and the key appears only whole. On Windows that file is made inside a
   folder of the core's `private_tmpdir`, already this user's only: Windows checks access when a file is opened, so a
   file made with the folder's list and restricted a moment later could still be read through a handle opened in that
-  moment. Where the file system has no hard links, on POSIX the exclusive create of 0.14.0
-  is used, with 0600; on Windows the key is not written and the system's reason is given (before, a file with the
-  folder's list). Not measured on Windows here: the test `tests/test_keygen_private_20261219.py` reads the access list
+  moment. On a Windows volume that keeps no access lists (FAT, exFAT: FILE_PERSISTENT_ACLS of GetVolumeInformationW
+  not set; when it cannot be read the volume is taken as keeping them) there is no list to inherit, and the exclusive
+  create of 0.14.0 is used. Where the file system has no hard links, on POSIX the exclusive create of 0.14.0 is used,
+  with 0600; on a Windows volume with access lists the key is not written and the system's reason is given (before, a
+  file with the folder's list). The flag is read in CI on the temporary folder (NTFS: kept) and on the FAT volume the
+  CI makes (not kept). Not measured on Windows here: the test `tests/test_keygen_private_20261219.py` reads the access list
   with `icacls` in CI, with a positive control (a file made as 0.14.0 made it has more than one entry); the order of the
   calls on Windows is tested on every system with the access-list call recorded.
 - **openssl as a batch file is not run (Windows).** An `openssl.bat` or `openssl.cmd` on PATH was run through cmd.exe,
