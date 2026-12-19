@@ -481,7 +481,12 @@ class NothingCreatedAtAPredictableName(unittest.TestCase):
             sign_pack(pack, load_key(key), "acme-ci")
         created = self.record(work)
         self.check(d, led, created, 9)             # the key, 2 appends (ledger + state + tip each), the pack, the sidecar
-        self.assertIn((key, True), created)
+        # 0.15.0: the seed is written to a private file made with O_EXCL at a random name, then linked to `key` (os.link
+        # refuses an existing name): the key's name is never opened
+        self.assertEqual([p for p, _ in created if p == key], [])
+        self.assertEqual([excl for p, excl in created if re.fullmatch(r"\.keygen-[0-9a-f]{16}\.tmp", os.path.basename(p))], [True])
+        self.assertTrue(os.path.isfile(key))
+        self.assertEqual([n for n in os.listdir(d) if n.startswith(".keygen-")], [])     # the temporary file went
         for name in ("l.jsonl.tip.json", "pack.json", "pack.json.sig.json"):
             self.assertTrue(os.path.isfile(os.path.join(d, name)), name)
 

@@ -64,6 +64,18 @@
 - **Dependencies.** The container image: `cryptography` 51.0.1 (was 50.0.2) and `idna` 3.21 (was 3.20), every hash compared with
   PyPI's. CI: `actions/setup-node` 7.2.0, `github/codeql-action/upload-sarif` 4.39.5, each commit compared with its tag.
 
+### Signing keys
+
+- **The seed file of `cra keygen` is private on Windows too (security).** Until 0.14.0 it was created with `os.open(...,
+  0o600)`: on Windows a mode sets only the read-only attribute, and the file kept the access list inherited from its
+  folder: in a folder whose list lets other users read (a shared folder, `C:\ProgramData`), they could read the seed;
+  in the user's own profile the inherited list is this user, SYSTEM and the administrators. The seed is now written to a file made by the core's
+  `create_private` (0600; on Windows an access list of this user only, set before a byte is written), then linked to the
+  path given: an existing path is still refused untouched, and the key appears only whole. Where the file system has no
+  hard links (FAT, 9p, some network shares) the exclusive create of 0.14.0 is used. Not measured on Windows here: the
+  test `tests/test_keygen_private_20261219.py` reads the access list with `icacls` in CI, with a positive control (a file
+  made as 0.14.0 made it has more than one entry).
+
 ### Long-term seal
 
 - **`cra seal --seal-key K`** signs a seal with the composite signature of RFC 10073 (ML-DSA-65 and ECDSA P-384, both
