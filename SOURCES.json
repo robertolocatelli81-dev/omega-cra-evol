@@ -26,7 +26,7 @@
       "id": "ruff",
       "kind": "pypi",
       "ref": "ruff",
-      "pinned": "0.17.7",
+      "pinned": "0.17.8",
       "why": "static check of every push (.github/workflows/ci.yml, job static)"
     },
     {
