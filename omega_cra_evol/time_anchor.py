@@ -27,6 +27,8 @@ import subprocess  # nosec B404 - openssl only, fixed arguments, no shell
 import tempfile
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Union
 
+from ._nucleo.openssl import weak_token_signature
+from ._nucleo.programs import which_absolute
 from .kms import _SECRET_ENV
 from .longterm import ANCHOR, LongTermEvidence
 from .rfc3161_token import (OID_SHA256, OID_SHA3_256, TokenRefused, _children, _oid, gen_time_seconds,
@@ -114,30 +116,12 @@ def _is_certificate_der(der: bytes) -> bool:
     return tags == [0x30, 0x30, 0x03]
 
 
-_WINDOWS_ABSOLUTE = re.compile(r"[A-Za-z]:[\\/]|[\\/]{2}[^\\/]+[\\/]+[^\\/]")   # C:\x, or \\server\share
-
-
-def _is_absolute(path: str) -> bool:
-    return _WINDOWS_ABSOLUTE.match(path) is not None if os.name == "nt" else os.path.isabs(path)
-
-
 def _openssl_exe() -> Optional[str]:
-    """openssl from PATH, never from the current folder (as omega-nucleo-comune `which_absolute`). On Windows
-    shutil.which looks in the current folder before PATH, and on every system an empty or relative PATH entry is the
-    current folder: an openssl placed where a check runs would be the one that answers it. A result that is not an
-    absolute path is set aside, and then only the absolute folders of PATH are searched. None when there is none."""
-    exe = shutil.which("openssl")
-    if exe is None or _is_absolute(exe):
-        return exe        # none anywhere, or one of an absolute folder
-    names = ["openssl" + e for e in os.environ.get("PATHEXT", ".COM;.EXE;.BAT;.CMD").split(os.pathsep) if e] \
-        if os.name == "nt" else ["openssl"]
-    for folder in os.environ.get("PATH", "").split(os.pathsep):
-        if _is_absolute(folder):
-            for n in names:
-                path = os.path.join(folder, n)
-                if os.path.isfile(path) and os.access(path, os.X_OK):
-                    return path
-    return None
+    """openssl from PATH, never from the current folder: omega-nucleo-comune's `which_absolute` (v0.5.0, copied in
+    _nucleo/). On Windows shutil.which looks in the current folder before PATH, and on every system an empty or relative
+    PATH entry is the current folder: an openssl placed where a check runs would be the one that answers it. None when
+    there is none on an absolute folder of PATH."""
+    return which_absolute("openssl")
 
 
 def _openssl(args: List[str], timeout: float) -> subprocess.CompletedProcess:
@@ -299,34 +283,16 @@ def _signer_infos(token_der: bytes) -> List[tuple]:
     return _items(sd[-1][1])
 
 
-# RFC 5652 §5.3: digestAlgorithm is the hash the SignerInfo's signature is made over (of the content, then of the signed attributes)
-_WEAK_DIGESTS = {"1.2.840.113549.2.2": "MD2", "1.2.840.113549.2.4": "MD4", "1.2.840.113549.2.5": "MD5", "1.3.14.3.2.26": "SHA-1"}
-# the digests a token's signature may be made over: a closed list, SHA-2 (FIPS 180-4) and SHA-3 (FIPS 202). Anything else
-# is refused, a name of the list above or not: openssl also reads a signature identifier there as its digest
-# (sha1WithRSAEncryption as SHA-1, md5WithRSAEncryption as MD5; measured with OpenSSL 3.0.22 on 2026-12-17)
-_SIGNER_DIGESTS = frozenset("2.16.840.1.101.3.4.2.%d" % n for n in range(1, 11))
-
-
 def _weak_signer_digest(token_der: bytes) -> Optional[str]:
-    """spec §5 step 7 (0.15.0): why the token's own signature is not taken, or None. A SignerInfo whose digestAlgorithm is
-    not one of _SIGNER_DIGESTS (MD2, MD4, MD5 and SHA-1 are named), or is not read here, is a reason: `-auth_level` looks at
-    the certificates, not at this signature"""
-    try:
-        sis = _signer_infos(token_der)
-        if not sis:
-            return "the token has no SignerInfo"
-        for t, v in sis:
-            si = _items(v) if t == 0x30 else []
-            alg = _items(si[2][1]) if len(si) > 2 and si[2][0] == 0x30 else []
-            if not alg or alg[0][0] != 0x06:
-                return "a SignerInfo's digestAlgorithm is not read"
-            oid = _oid_of(alg[0][1])
-            if oid not in _SIGNER_DIGESTS:
-                return (f"the token's signature is made over {_WEAK_DIGESTS.get(oid, 'the algorithm ' + oid)} "
-                        "(SignerInfo digestAlgorithm): not taken since 0.15.0")
-    except (TokenRefused, IndexError, ValueError):
-        return "a SignerInfo's digestAlgorithm is not read"
-    return None
+    """spec §5 step 7 (0.15.0): why the token's own signature is not taken, or None. The rule is omega-nucleo-comune's
+    `weak_token_signature` (rule 5, v0.5.0, copied unmodified in _nucleo/): a SignerInfo whose digestAlgorithm is not one
+    of its SIGNER_DIGESTS (MD2, MD4, MD5 and SHA-1 are named), or is not read, is a reason. It reads a TimeStampResp: the
+    token is given inside one with status granted (RFC 3161 §2.4.2), which it does not look at. An empty token would make
+    a reply without a token, which the rule leaves to its status: it is a reason here"""
+    token_der = bytes(token_der)
+    why = (weak_token_signature(_tlv(0x30, _tlv(0x30, b"\x02\x01\x00") + token_der)) if token_der
+           else "the token's SignerInfo is not read")
+    return None if why is None else why + ": not taken since 0.15.0"
 
 
 def _signer_named_by_key_id(token_der: bytes) -> bool:

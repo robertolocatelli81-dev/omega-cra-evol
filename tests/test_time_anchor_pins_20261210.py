@@ -17,6 +17,7 @@ sys.path.insert(0, os.path.dirname(HERE))
 sys.path.insert(0, HERE)
 import test_time_anchor_key_id_20261117 as K  # noqa: E402
 from omega_cra_evol import time_anchor as TA  # noqa: E402
+from omega_cra_evol._nucleo.openssl import SIGNER_DIGESTS  # noqa: E402
 from omega_cra_evol.longterm import LongTermEvidence, Signer  # noqa: E402
 
 NO_AKI = "[ no_aki ]\nextendedKeyUsage = critical,timeStamping\nbasicConstraints = CA:FALSE\nsubjectKeyIdentifier = hash\nauthorityKeyIdentifier = none\n"
@@ -229,13 +230,18 @@ class PinsAndDigests(unittest.TestCase):
     def test_the_tokens_own_signature_over_md5_or_sha1(self):
         """spec §5 step 7 (0.15.0): a chain signed with SHA-256, the token signed by an RSA key over MD5 or SHA-1
         (`openssl cms -sign -md`), in both forms of `sid`. Positive control, measured on 18e8f62: attested (MD5 with the
-        issuer and serial number, SHA-1 in both forms)"""
+        issuer and serial number, SHA-1 in both forms). The digest a token is signed over is read from the token, not
+        presumed from `-md`; which case ran is written in the log, and where CRA_REQUIRE_WEAK_TOKEN is set (the Linux
+        runners of the CI) a token not signed over SHA-1 or MD5, or an alias openssl does not take, is a failure: the
+        positive controls cannot be lost unseen"""
+        require = bool(os.environ.get("CRA_REQUIRE_WEAK_TOKEN"))
         lab = K.Lab(tempfile.mkdtemp(dir=self.td), "x")
         j = lab.j
         K._run("openssl", "req", "-newkey", "rsa:2048", "-nodes", "-keyout", j("rsa.key"), "-out", j("rsa.csr"), "-subj",
                "/CN=x-rsa-tsa", "-config", j("req.cnf"))
         K._run("openssl", "x509", "-req", "-in", j("rsa.csr"), "-CA", j("ca.crt"), "-CAkey", j("ca.key"), "-set_serial", "77",
                "-sha256", "-days", "2", "-extfile", j("ext.cnf"), "-extensions", "v3_tsa", "-out", j("rsa.crt"))
+        names = {"sha1": ("SHA-1", "2b0e03021a"), "md5": ("MD5", "2a864886f70d0205")}
         made = []
         for md, want in (("sha256", True), ("sha1", False), ("md5", False)):
             for key_id in (False, True):
@@ -247,34 +253,59 @@ class PinsAndDigests(unittest.TestCase):
                     K._run("openssl", "cms", "-sign", "-binary", "-nodetach", "-econtent_type", K.OID_TSTINFO,
                            *(["-keyid"] if key_id else []), "-cades", "-md", md, "-nosmimecap", "-signer", j("rsa.crt"), "-inkey",
                            j("rsa.key"), "-certfile", j("ca.crt"), "-in", j("tst.der"), "-outform", "DER", "-out", j("re.der"))
-                except subprocess.CalledProcessError:
+                except subprocess.CalledProcessError as e:
+                    sys.stderr.write("cms -sign -md %s refused: %s ... " % (md, e.stderr[-120:]))
                     self.assertNotEqual(md, "sha256")   # an openssl that does not sign over this digest: the cases below still hold
+                    self.assertFalse(require, e.stderr)
                     continue
-                made.append(md)
                 with open(j("re.der"), "rb") as f:
-                    lte.seal(s, None, ts_source="rfc3161", token_b64=base64.b64encode(f.read()).decode())
+                    tok = f.read()
+                if md != "sha256":
+                    name, oid_hex = names[md]
+                    signed = TA._weak_signer_digest(tok) is not None   # what the token says, not what -md asked
+                    sys.stderr.write("token of cms -sign -md %s (keyid %s) signed over %s: %s ... "
+                                     % (md, key_id, name, "yes" if signed else "no"))
+                    self.assertTrue(signed or not require, "openssl did not sign the token over " + name)
+                    if not signed:   # the name of the digest written in: the signature no longer verifies, the rule still holds
+                        tok = with_digest_oid(tok, bytes.fromhex(oid_hex))
+                    self.assertIn("over %s " % name, TA._weak_signer_digest(tok))
+                else:
+                    self.assertIsNone(TA._weak_signer_digest(tok))
+                made.append(md)
+                lte.seal(s, None, ts_source="rfc3161", token_b64=base64.b64encode(tok).decode())
                 fn = TA.make_timestamp_trust_fn(lte, [lab.ca])
                 self.assertEqual((fn(lte.records[0]), fn.log[-1]["reason"]), (want, None if want else "signature_invalid"),
                                  (md, key_id, fn.log))
-                if md == "sha1":
+                if md == "sha1" and signed:
                     # the same token with sha1WithRSAEncryption written where the digest is named (the SignerInfo and
-                    # digestAlgorithms, which no signature covers): openssl verifies it as SHA-1. Attested on 9426902
-                    with open(j("re.der"), "rb") as f:
-                        alias = with_digest_oid(f.read(), bytes.fromhex("2a864886f70d010105"))
+                    # digestAlgorithms, which no signature covers): OpenSSL 3.0.22 verifies it as SHA-1 (attested on
+                    # 9426902); OpenSSL 4.1.0 (Windows runners, run 50102013754) does not fetch the alias as a digest
+                    alias = with_digest_oid(tok, bytes.fromhex("2a864886f70d010105"))
                     with open(j("alias.der"), "wb") as f:
                         f.write(alias)
-                    K._run("openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", j("alias.der"), "-binary",
-                           "-out", j("alias.out"))   # positive control: raises unless openssl takes the signature
+                    # positive control: openssl takes the signature, or refuses the alias as an unsupported algorithm
+                    # ("unsupported" alone is also in other refusals, so the algorithm's name is asked too)
+                    got = subprocess.run(["openssl", "cms", "-verify", "-noverify", "-inform", "DER", "-in", j("alias.der"),
+                                          "-binary", "-out", j("alias.out")], capture_output=True, timeout=60)
+                    took = got.returncode == 0
+                    self.assertTrue(took or (b"unsupported" in got.stderr and b"(sha1WithRSAEncryption" in got.stderr),
+                                    got.stderr)
+                    sys.stderr.write("alias taken by openssl: %s ... " % ("yes" if took else "no, unsupported"))
+                    self.assertTrue(took or not require, got.stderr)
+                    why = ("the token's signature is made over the algorithm 1.2.840.113549.1.1.5 "
+                           "(SignerInfo digestAlgorithm): not taken since 0.15.0")
+                    self.assertEqual(TA._weak_signer_digest(alias), why)
                     lte2 = LongTermEvidence(K.D)
                     lte2.seal(s, None, ts_source="rfc3161", token_b64=base64.b64encode(alias).decode())
                     fn = TA.make_timestamp_trust_fn(lte2, [lab.ca])
                     self.assertFalse(fn(lte2.records[0]), fn.log)
-                    self.assertEqual((fn.log[-1]["reason"], fn.log[-1]["detail"]),
-                                     ("signature_invalid", "the token's signature is made over the algorithm "
-                                      "1.2.840.113549.1.1.5 (SignerInfo digestAlgorithm): not taken since 0.15.0"))
+                    self.assertEqual(fn.log[-1]["reason"], "signature_invalid", fn.log)
+                    if took:   # openssl verified it: the refusal is the rule's
+                        self.assertEqual(fn.log[-1]["detail"], why)
                     made.append("alias")
         self.assertEqual(made[:2], ["sha256", "sha256"])
-        self.assertEqual(made.count("alias"), made.count("sha1"))
+        if require:   # every token of -md sha1 signed over SHA-1, so every one also gave its alias case
+            self.assertEqual(made.count("alias"), made.count("sha1"))
 
     def test_weak_signer_digest_case_by_case(self):
         """the rule itself, on SignedData made here: no openssl needed"""
@@ -306,7 +337,7 @@ class PinsAndDigests(unittest.TestCase):
         for dotted in ["2.16.840.1.101.3.4.2.%d" % n for n in range(1, 11)]:   # SHA-2 and SHA-3: the closed list
             self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)))), dotted)
             self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)), si(alg(good)))), dotted)
-        self.assertEqual(len(TA._SIGNER_DIGESTS), 10)
+        self.assertEqual(len(SIGNER_DIGESTS), 10)
         bare = K.der(0x30, K.der(0x02, b"\x01") + K.der(0x30, b"") + alg("1.2.840.113549.2.5"))   # nothing after the digest
         self.assertIn("over MD5 ", TA._weak_signer_digest(token(bare)))
         # anything else is refused by its number: openssl reads the first three as SHA-1, MD5 and MD4 (None on 9426902)

@@ -8,8 +8,8 @@ version = "0.15.0"
 description = "Firm-side, offline-verifiable evidence for the EU Cyber Resilience Act: SBOM records, the Art. 14 clock, SRP-aligned notices, a 10-year crypto-agile seal — in the cryptovalid ledger profile"
 readme = "README.md"
 requires-python = ">=3.9"
-license = "AGPL-3.0-or-later"
-license-files = ["LICENSE"]
+license = "AGPL-3.0-or-later AND Apache-2.0"   # Apache-2.0: omega_cra_evol/_nucleo/ (0.15.0)
+license-files = ["LICENSE", "omega_cra_evol/_nucleo/LICENSE", "omega_cra_evol/_nucleo/NOTICE"]
 authors = [{name = "Roberto Locatelli"}]
 keywords = ["cyber-resilience-act", "CRA", "SBOM", "CycloneDX", "vulnerability-reporting", "ENISA", "evidence", "audit", "hash-chain"]
 classifiers = ["Programming Language :: Python :: 3",
@@ -28,9 +28,11 @@ omega-cra-evol = "omega_cra_evol.cli:main"
 Homepage = "https://github.com/robertolocatelli81-dev/omega-cra-evol"
 
 [tool.setuptools]
-packages = ["omega_cra_evol", "cra_evidence"]   # cra_evidence: the earlier import name, a deprecated alias (removed not before 2027-03-31)
+# 0.15.0: omega_cra_evol._nucleo is the copy of omega-nucleo-comune 0.5.0 (nucleo_sync.py), Apache-2.0, with its LICENSE and NOTICE
+packages = ["omega_cra_evol", "omega_cra_evol._nucleo", "cra_evidence"]   # cra_evidence: the earlier import name, a deprecated alias (removed not before 2027-03-31)
 
 [tool.setuptools.package-data]
 omega_cra_evol = ["data/*.json", "data/cyclonedx/*.json", "data/cyclonedx/LICENSE", "data/cyclonedx/SOURCES.txt",
                   "data/spdx/*.json", "data/spdx/LICENSE-*", "data/spdx/SOURCES.txt",
                   "data/openvex/*.json", "data/openvex/LICENSE-*", "data/openvex/SOURCES.txt"]
+"omega_cra_evol._nucleo" = ["LICENSE", "NOTICE", "NUCLEO_MANIFEST.json"]

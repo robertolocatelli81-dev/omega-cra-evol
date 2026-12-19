@@ -139,20 +139,26 @@ class TheInputs(unittest.TestCase):
         with open(os.path.join(PKG, name), encoding="utf-8") as f:
             return f.read()
 
+    @staticmethod
+    def sources():
+        """every .py of the package, _nucleo/ (0.15.0, the copy of omega-nucleo-comune) included, as a path from PKG"""
+        return sorted(os.path.relpath(os.path.join(d, n), PKG).replace(os.sep, "/") for d, dirs, files in os.walk(PKG)
+                      if "__pycache__" not in d for n in files if n.endswith(".py"))
+
     def test_the_environment_read(self):
         names = set()
-        for n in sorted(os.listdir(PKG)):
-            if n.endswith(".py"):
-                t = self.read(n)
-                for marker in ('environ.get("', "getenv(\""):
-                    i = t.find(marker)
-                    while i >= 0:
-                        names.add(t[i + len(marker):t.index('"', i + len(marker))])
-                        i = t.find(marker, i + 1)
+        for n in self.sources():
+            t = self.read(n)
+            for marker in ('environ.get("', "getenv(\""):
+                i = t.find(marker)
+                while i >= 0:
+                    names.add(t[i + len(marker):t.index('"', i + len(marker))])
+                    i = t.find(marker, i + 1)
         self.assertEqual(names,   # PYTHONIOENCODING (0.13.2): the receipt's encoding, not a secret; PATH and PATHEXT
-                         # (0.15.0): the folders time_anchor._openssl_exe searches for openssl, not secrets
+                         # (0.15.0): the folders _nucleo's which_absolute searches for openssl, not secrets; SystemRoot
+                         # (0.15.0): where _nucleo/files.py finds whoami.exe on Windows, a function this package does not call
                          {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_KMS_ENDPOINT", "PYTHONIOENCODING",
-                          "PATH", "PATHEXT"})
+                          "PATH", "PATHEXT", "SystemRoot"})
 
     def test_the_options_that_take_a_secret(self):
         cli = self.read("cli.py")
@@ -161,9 +167,10 @@ class TheInputs(unittest.TestCase):
         self.assertEqual(sorted(o for o in ("--password", "--pin", "--token", "--secret", "--passphrase") if '"%s"' % o in cli), [])
 
     def test_one_child_process(self):
-        hits = [n for n in sorted(os.listdir(PKG)) if n.endswith(".py") and
-                any(w in self.read(n) for w in ("subprocess.run(", "Popen(", "os.system(", "os.exec", "os.spawn"))]
-        self.assertEqual(hits, ["time_anchor.py"])
+        hits = [n for n in self.sources()
+                if any(w in self.read(n) for w in ("subprocess.run(", "Popen(", "os.system(", "os.exec", "os.spawn"))]
+        # _nucleo/ (0.15.0): functions of the copy this package does not call (it calls weak_token_signature and which_absolute)
+        self.assertEqual(hits, ["_nucleo/files.py", "_nucleo/isolation.py", "_nucleo/programs.py", "time_anchor.py"])
         self.assertEqual(self.read("time_anchor.py").count("subprocess.run("), 1)
 
 

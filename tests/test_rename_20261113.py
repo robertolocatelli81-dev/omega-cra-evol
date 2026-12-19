@@ -37,7 +37,7 @@ class Names(unittest.TestCase):
         self.assertRegex(t, r'(?m)^name = "omega-cra-evol"$')
         self.assertIn('cra = "omega_cra_evol.cli:main"\n', t)
         self.assertIn('omega-cra-evol = "omega_cra_evol.cli:main"\n', t)
-        self.assertRegex(t, r'(?m)^packages = \["omega_cra_evol", "cra_evidence"\]')
+        self.assertRegex(t, r'(?m)^packages = \["omega_cra_evol", "omega_cra_evol\._nucleo", "cra_evidence"\]')
         self.assertEqual(omega_cra_evol.__version__, pyproject_version())
         # the new name is the distribution's since 0.10.0 (13/11/2026)
         self.assertGreaterEqual(tuple(int(x) for x in pyproject_version().split(".")), (0, 10, 0))
@@ -130,8 +130,11 @@ print(len(subs), "ok")
         self.assertEqual((r.returncode, r.stdout, r.stderr), (0, "clean\n", ""))
 
     def test_the_new_package_never_imports_the_earlier_name(self):
-        for m in SUBMODULES + ["__init__"]:
-            self.assertIsNone(re.search(r"^\s*(import|from)\s+%s\b" % OLD, read(NEW, m + ".py"), re.M), m)
+        for d, dirs, files in os.walk(os.path.join(ROOT, NEW)):   # _nucleo/ (0.15.0) is a package: its files too
+            for n in files:
+                if n.endswith(".py"):
+                    with open(os.path.join(d, n), encoding="utf-8") as f:
+                        self.assertIsNone(re.search(r"^\s*(import|from)\s+%s\b" % OLD, f.read(), re.M), n)
         r = py("-c", f"import sys, {NEW}, {NEW}.cli; print(sorted(m for m in sys.modules if m.startswith('{OLD}')))")
         self.assertEqual((r.returncode, r.stdout), (0, "[]\n"), r.stderr)
 

@@ -236,7 +236,8 @@ class TimeAnchor(unittest.TestCase):
     def test_openssl_absent_is_not_a_refusal(self):
         lte = chain(self.tsa, 1)
         fn = TA.make_timestamp_trust_fn(lte, [self.tsa.ca])
-        with mock.patch("shutil.which", return_value=None):
+        empty = tempfile.mkdtemp(dir=self.td)   # 0.15.0: which_absolute also searches the absolute folders of PATH
+        with mock.patch("shutil.which", return_value=None), mock.patch.dict(os.environ, {"PATH": empty}):
             with self.assertRaises(TA.TimeAnchorNotRun):
                 fn(lte.records[0])
 

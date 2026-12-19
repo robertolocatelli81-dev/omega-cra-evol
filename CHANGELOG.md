@@ -1,14 +1,14 @@
 # Changelog
 
-## 0.15.0 — 2026-12-17 — security: no MD5 or SHA-1 in the TSA chain or in the token's signature, openssl never from the current folder; a post-quantum signature for the long-term seal
+## 0.15.0 — 2026-12-19 — security: no MD5 or SHA-1 in the TSA chain or in the token's signature, openssl never from the current folder; a post-quantum signature for the long-term seal
 
 ### Time anchors
 
 - **openssl never from the current folder (security, Windows above all).** Since 0.12.0 the time anchor found openssl
   with `shutil.which("openssl")`: on Windows that looks in the current folder before PATH, and on every system an empty
   or relative PATH entry is the current folder, so an `openssl` placed where a check runs would have been the one that
-  answered it. `time_anchor._openssl_exe` (as omega-nucleo-comune `which_absolute`) sets aside a result that is not an
-  absolute path and then searches only the absolute folders of PATH; none there is "openssl absent", as before.
+  answered it. `time_anchor._openssl_exe` calls omega-nucleo-comune's `which_absolute` (copied in `_nucleo/`, see "The
+  token's own signature"), which sets aside a result that is not an absolute path and then searches only the absolute folders of PATH; none there is "openssl absent", as before.
   `tests/test_openssl_not_cwd_20261217.py`: 3 tests (a real empty PATH entry with an openssl planted in the current
   folder on POSIX, a simulated Windows answer `.\openssl.EXE`); both cases are red when the helper returns what
   `shutil.which` returns.
@@ -29,7 +29,14 @@
   2026-12-17 with OpenSSL 3.0.22). So a token signed over RIPEMD-160, attested until 0.14.0, is refused too.
   `tests/test_time_anchor_pins_20261210.py` makes them with `openssl cms -sign -md`, in both forms of `sid`. This reaches real tokens: on 2026-12-17 a token of August 2026 of a
   public TSA, signed over SHA-1 under a SHA-256 chain, was `Verification: OK` for `openssl ts -verify -auth_level 1` at
-  its own time; the tokens of a TSA that signs so are refused from this version.
+  its own time; the tokens of a TSA that signs so are refused from this version. The check is omega-nucleo-comune's
+  `weak_token_signature` (rule 5 of its "A check by openssl", v0.5.0, same author, Apache-2.0), copied unmodified by its
+  `nucleo_sync.py` into `omega_cra_evol/_nucleo/` (in the wheel and the sdist, with its LICENSE, NOTICE and manifest;
+  THIRD_PARTY_NOTICES.md), no longer written again here; the CI checks the copy against the tag's commit. Against the
+  check written here before, on 330 tokens made here (10 of them by `openssl ts -reply` with RSA and ECDSA keys over
+  SHA-1, MD5, SHA-2 and SHA3-256) and 300 000 mutations of them, the verdict differs on none; only the words for a SignerInfo that is not
+  read change. OpenSSL 4.1.0 (the Windows runners) does not take sha1WithRSAEncryption written as the digest
+  ("unsupported"): there the test reads that refusal, and the token is `signature_invalid` all the same.
 - **Pinned certificates of one name.** With two pinned CAs of the same subject and a TSA certificate without
   authorityKeyIdentifier, a valid token was attested or refused depending on the order of `--tsa-cert`, because openssl
   tries one certificate of the issuer's name only (which one is not the order given on every system). When the check
@@ -50,7 +57,7 @@
   9.9 (OpenSSL 3.5.9), and by default on Fedora 40 (3.2.4), a certificate signed with SHA-1 is still accepted; one signed
   with MD5 is refused there too (measured on 2026-12-11).
 - "MD5 and SHA-1", "The token's own signature" and "Pinned certificates of one name" change verdicts, hence a minor version. `tests/test_time_anchor_pins_20261210.py`, in both forms of `sid`: red on
-  0.14.0, green with OpenSSL 3.0.22 and 4.1.0. The format of a time anchor and its closed list of reasons do not change.
+  0.14.0, green with OpenSSL 3.0.22. The format of a time anchor and its closed list of reasons do not change.
 - **CI.** Also on Linux and Windows on ARM64, macOS 15 and macOS on Intel, with the oldest Python published for each
   and the newest; the verifiers in the four languages on both processors. `ruff` (unused imports and names, syntax
   errors) on every push: 21 unused imports and 2 unused names removed, none of them imported from elsewhere here.

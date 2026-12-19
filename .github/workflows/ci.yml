@@ -109,6 +109,8 @@ jobs:
           openssl version || true
           node --version || true
       - name: Unit tests (every suite)
+        env:   # Linux runners sign tokens over SHA-1 and MD5 and take the alias: there losing those positive controls is a failure
+          CRA_REQUIRE_WEAK_TOKEN: ${{ runner.os == 'Linux' && '1' || '' }}
         run: |
           set -o pipefail            # round 9: without it `tee` hid unittest's exit code - this job could not go red
           python -B -m unittest discover -s tests -p 'test_*.py' -v 2>&1 | tee "$RUNNER_TEMP/ut.log"   # outside the tree (tree hygiene reads it)
@@ -157,6 +159,11 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/ruff" && "$RUNNER_TEMP/ruff/bin/pip" install -q ruff==0.17.7
           "$RUNNER_TEMP/ruff/bin/ruff" check --no-cache --select F,E9 .
+      - name: omega_cra_evol/_nucleo/ is omega-nucleo-comune v0.5.0 (the tag's commit, pinned), unmodified (0.15.0)
+        run: |
+          git clone -q --depth 1 --branch v0.5.0 https://github.com/robertolocatelli81-dev/omega-nucleo-comune.git "$RUNNER_TEMP/nucleo"
+          test "$(git -C "$RUNNER_TEMP/nucleo" rev-parse HEAD)" = 404584101666109e9e54aab3742a34415971a9bb
+          python3 "$RUNNER_TEMP/nucleo/nucleo_sync.py" check .
   secrets:
     runs-on: ubuntu-latest
     steps:

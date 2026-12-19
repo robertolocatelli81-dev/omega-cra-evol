@@ -102,7 +102,9 @@ reason, written to `fn.log`, and the function returns `False`:
    the token's own signature (measured on 2026-12-17 with OpenSSL 3.0.22: until then a token signed by an RSA key over
    MD5 or SHA-1, under a chain signed with SHA-256, was attested). The list is closed because openssl also reads the
    identifier of a signature there as its digest (sha1WithRSAEncryption as SHA-1, md5WithRSAEncryption as MD5; measured
-   on 2026-12-17 with OpenSSL 3.0.22);
+   on 2026-12-17 with OpenSSL 3.0.22). The check is omega-nucleo-comune's `weak_token_signature` (rule 5 of its "A check
+   by openssl", v0.5.0, same author), copied unmodified into `omega_cra_evol/_nucleo/` (noted on 2026-12-19, with the
+   code: the rule above does not change; only the words of the detail for a SignerInfo that is not read do);
    **`signer_certificate_absent`** (0.13.0, 18/11/2026) — the signature was not evaluated: openssl stopped at the lookup
    of the signer certificate ("signer certificate not found") AND the certificate the SignerInfo's `sid` names (RFC 5652
    §5.3: issuerAndSerialNumber, the issuer compared as in step 8 and the serial number as an integer; or
