@@ -128,6 +128,10 @@ def _openssl(args: List[str], timeout: float) -> subprocess.CompletedProcess:
     exe = _openssl_exe()
     if not exe:
         raise TimeAnchorNotRun("openssl absent: the token's signature and TSA cannot be checked here")
+    if os.name == "nt" and exe.lower().endswith((".bat", ".cmd")):
+        # as omega-nucleo-comune's run_program: Windows hands a batch file to cmd.exe, which reads the arguments (paths
+        # of the temporary folder among them) by the rules of a shell
+        raise TimeAnchorNotRun(f"openssl is a batch file here ({exe}): not run")
     try:
         # openssl gets the environment without the variables of a secret this package reads (0.13.2)
         env = {k: v for k, v in os.environ.items() if k.upper() not in _SECRET_ENV}
@@ -152,7 +156,7 @@ _USAGE = re.compile(rb"(?:(?:WARNING: can't open config file|ERROR: ld\.so): [^\
 def _no_verdict(args: List[str], rc: int, out: Optional[bytes], err: Optional[bytes]) -> Optional[str]:
     """spec/TIME_ANCHOR.md §5: why an openssl that ended with an exit code checked nothing, or None when it answered. Exit 0 is no acceptance
     without the words: LibreSSL 4.4.1 with OPENSSL_CONF on the configuration of OpenSSL 3 does nothing and exits 0 for
-    every command (omega-nucleo-comune 0.3.0, rule "A check by openssl")."""
+    every command (omega-nucleo-comune, since its 0.3.0, rule "A check by openssl")."""
     out, err = ((x.encode("utf-8", "replace") if isinstance(x, str) else x or b"").replace(b"\r\n", b"\n") for x in (out, err))
     if err.startswith(b"Error configuring OpenSSL"):
         return "it did not read its configuration"

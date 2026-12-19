@@ -1,7 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """keygen (0.15.0): the seed file is private on every system — 0600 on POSIX, on Windows an access list of this user
-only (os.open's mode there sets only the read-only attribute: the file kept the folder's inherited list) — an existing
-path is refused untouched, and no temporary file stays, also where there are no hard links."""
+only from its birth (os.open's mode there sets only the read-only attribute: the file kept the folder's inherited list) —
+an existing path is refused untouched, and no temporary file stays, also where there are no hard links (POSIX: the
+exclusive create of 0.14.0; Windows: not written)."""
+import contextlib
 import os
 import re
 import stat
@@ -48,6 +50,8 @@ class KeygenPrivate(unittest.TestCase):
 
     def test_the_seed_file_is_private(self):
         """fails on 2fca588 on Windows: the seed file had the folder's inherited access list"""
+        if os.name == "nt":
+            sys.stderr.write("the seed file's access list read with icacls on Windows ... ")
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "k.seed")
             r = signing.keygen(p)
@@ -92,17 +96,92 @@ class KeygenPrivate(unittest.TestCase):
                 self.assertEqual(f.read(), "other")
             self.assertEqual(os.listdir(d), ["k.seed"])
 
+    @unittest.skipIf(os.name == "nt", "POSIX: on Windows a path without hard links is refused (the test below)")
     def test_without_hard_links_the_exclusive_create(self):
-        """9p, FAT, some shares: os.link raises; the key is written by the exclusive create, nothing else stays"""
+        """9p, FAT, some shares: os.link raises; the key is written by the exclusive create (0600), nothing else stays;
+        also under a umask that leaves the temporary file unreadable, and an existing path is still refused untouched"""
+        for umask in (None, 0o400):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "k.seed")
+                old = os.umask(umask) if umask is not None else None
+                try:
+                    with mock.patch.object(os, "link", side_effect=PermissionError(1, "Operation not permitted")):
+                        r = signing.keygen(p)
+                    self.assert_private(p)
+                finally:
+                    if old is not None:
+                        os.umask(old)
+                os.chmod(p, 0o600)
+                self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
+                self.assertEqual(os.listdir(d), ["k.seed"])
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "k.seed")
-            with mock.patch.object(os, "link", side_effect=PermissionError(1, "Operation not permitted")):
-                r = signing.keygen(p)
-            self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
-            if os.name != "nt":
-                self.assert_private(p)
+            with open(p, "w") as f:
+                f.write("first")
+            # a system whose link answers "no hard links" before it looks at the name
+            with mock.patch.object(os, "link", side_effect=PermissionError(1, "Operation not permitted")), \
+                    self.assertRaises(FileExistsError):
+                signing.keygen(p)
+            with open(p) as f:
+                self.assertEqual(f.read(), "first")
             self.assertEqual(os.listdir(d), ["k.seed"])
 
+    def test_windows_without_hard_links_nothing_is_written(self):
+        """on Windows there is no fall back to a file with the folder's inherited list: the path is not written. On the
+        other systems the same code runs with os.name "nt" and the core's access-list call recorded"""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.seed")
+            with self.as_windows(d), mock.patch.object(os, "link", side_effect=PermissionError(13, "Access is denied")), \
+                    self.assertRaises(signing.OutputNotWritten) as e:
+                signing.keygen(p)
+            self.assertIn("Access is denied", str(e.exception))
+            self.assertEqual(os.listdir(d), [])
+
+    def as_windows(self, d):
+        """on Windows nothing; elsewhere os.name is "nt" and _owner_only records (what, existing names of d) in self.calls"""
+        self.calls = []
+        if os.name == "nt":
+            return mock.patch.object(signing, "HEX64_RE", signing.HEX64_RE)   # a patch that changes nothing
+        from omega_cra_evol._nucleo import files
+        stack = contextlib.ExitStack()
+        stack.enter_context(mock.patch.object(os, "name", "nt"))
+        stack.enter_context(mock.patch.object(files, "_owner_only", lambda path, folder: self.calls.append(
+            ("folder" if folder else "file", os.path.relpath(path, d).count(os.sep), sorted(os.listdir(path)) if folder else None))))
+        return stack
+
+    @unittest.skipIf(os.name == "nt", "the order of the calls, with Windows simulated: on Windows the list itself is read above")
+    def test_windows_the_file_is_born_inside_a_private_folder(self):
+        """the seed file is made inside a folder whose access list is already set (and empty then), never in `d` itself,
+        where it would have d's inherited list until its own is set; nothing of it stays"""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.seed")
+            with self.as_windows(d):
+                r = signing.keygen(p)
+            self.assertEqual(self.calls, [("folder", 0, []), ("file", 1, None)])
+            self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
+            self.assertEqual(os.listdir(d), ["k.seed"])
+
+    @unittest.skipIf(os.name == "nt" or not hasattr(os, "geteuid") or os.geteuid() == 0, "POSIX, not root: a symbolic link and a folder that cannot be written")
+    def test_the_folder_is_the_one_the_system_resolves(self):
+        """`link/../k` is a file of the folder above the link's target, not of the current folder (0.14.0 wrote it there;
+        fails on 34f5c54: the temporary file was made in the folder abspath names, here one that cannot be written)"""
+        with tempfile.TemporaryDirectory() as d:
+            ro, deep = os.path.join(d, "ro"), os.path.join(d, "other", "deep")
+            os.makedirs(deep)
+            os.mkdir(ro)
+            os.symlink(deep, os.path.join(ro, "link"))
+            os.chmod(ro, 0o555)
+            here = os.getcwd()
+            os.chdir(ro)
+            try:
+                signing.keygen(os.path.join("link", os.pardir, "k.seed"))
+            finally:
+                os.chdir(here)
+                os.chmod(ro, 0o755)
+            self.assertEqual(sorted(os.listdir(os.path.join(d, "other"))), ["deep", "k.seed"])
+            self.assert_private(os.path.join(d, "other", "k.seed"))
+
+    @unittest.skipIf(os.name == "nt", "POSIX: on Windows there is no second write")
     def test_without_hard_links_a_failed_write_leaves_nothing(self):
         with tempfile.TemporaryDirectory() as d:
             p = os.path.join(d, "k.seed")

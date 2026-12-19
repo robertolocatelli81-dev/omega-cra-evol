@@ -65,5 +65,28 @@ class TestOpensslNotFromTheCurrentFolder(unittest.TestCase):
             T._openssl(["version"], 5)
 
 
+    def test_windows_a_batch_file_is_not_run(self):
+        """Windows hands openssl.bat / openssl.cmd to cmd.exe, which reads the arguments by the rules of a shell: no verdict"""
+        for exe, runs in (("C:\\bin\\openssl.BAT", False), ("C:\\bin\\openssl.cmd", False), ("C:\\bin\\openssl.EXE", True)):
+            ran = []
+
+            def run(argv, **k):
+                ran.append(argv[0])
+                return T.subprocess.CompletedProcess(argv, 0, b"Verification: OK\n", b"")
+            with mock.patch.object(T.os, "name", "nt"), mock.patch.object(T, "_openssl_exe", return_value=exe), \
+                    mock.patch.object(T.subprocess, "run", run):
+                if runs:
+                    self.assertEqual(T._openssl(["ts", "-verify"], 5).returncode, 0)
+                else:
+                    with self.assertRaises(T.TimeAnchorNotRun) as e:
+                        T._openssl(["ts", "-verify"], 5)
+                    self.assertIn("batch file", str(e.exception))
+            self.assertEqual(ran, [exe] if runs else [])
+        with mock.patch.object(T, "_openssl_exe", return_value="/opt/openssl.cmd"), \
+                mock.patch.object(T.subprocess, "run", lambda argv, **k: T.subprocess.CompletedProcess(argv, 0, b"Verification: OK\n", b"")):
+            if os.name != "nt":
+                self.assertEqual(T._openssl(["ts", "-verify"], 5).returncode, 0)   # a name, not a batch file, on the other systems
+
+
 if __name__ == "__main__":
     unittest.main()

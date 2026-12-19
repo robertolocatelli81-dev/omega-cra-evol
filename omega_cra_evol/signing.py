@@ -27,7 +27,7 @@ import re
 from . import composite
 from .ledger import UnreadableFile, parse_line, read_regular, _read_secret_file
 from .outputs import OutputNotWritten, write_file
-from ._nucleo.files import create_private
+from ._nucleo.files import create_private, private_tmpdir
 
 HEX64_RE = re.compile(r"[0-9a-f]{64}")
 HEX128_RE = re.compile(r"[0-9a-f]{128}")
@@ -100,12 +100,18 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
         raise ValueError(f"unknown algorithm: {alg}")
     # O_EXCL: an existing key is never overwritten (a second keygen on the same path would orphan every
     # signature made with the first key — council finding, 15/09/2026)
-    # The seed is written to a private file of the core (0600; on Windows an access list of this user only, where a mode
-    # sets only the read-only attribute and the file kept the folder's inherited list — 19/12/2026), then linked to
-    # `path`: os.link refuses an existing path as O_EXCL did, and the key appears only whole.
-    tmp = None
+    # The seed is written to a private file of the core (0600), then linked to `path`: os.link refuses an existing path as
+    # O_EXCL did, and the key appears only whole. On Windows a mode sets only the read-only attribute and a new file has
+    # the access list inherited from its folder (19/12/2026): the file is made inside a folder of the core that is already
+    # this user's only, so it is never open to another user, not even for the time it takes to set its own list (a handle
+    # opened in that time would keep reading: access is checked when a handle is opened).
+    # The folder is the one the system resolves `path` in: abspath would cut "link/.." by text, another folder.
+    folder = os.path.dirname(path) or os.curdir
+    tmp = box = None
     try:
-        fd, tmp = create_private(os.path.dirname(os.path.abspath(path)), ".keygen-", ".tmp")
+        if os.name == "nt":
+            box = private_tmpdir(".keygen-", folder)
+        fd, tmp = create_private(box or folder, ".keygen-", ".tmp")
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(seed.hex())
             f.flush()
@@ -115,14 +121,14 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
         except FileExistsError:
             raise
         except OSError:
-            # shortcut: no hard links here (9p, FAT, some shares): the exclusive create of 0.14 (0600; on Windows the
-            # inherited list, as FAT has none); upgrade if the core gains a private create at a given path
-            with open(tmp, "rb") as f:
-                body = f.read()
+            if os.name == "nt":
+                raise                      # no file private from its birth can be made at `path` here: not written
+            # shortcut: no hard links here (9p, FAT, some shares): the exclusive create of 0.14 (0600); upgrade if the
+            # core gains a private create at a given path
             fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
             try:
-                with os.fdopen(fd, "wb") as f:
-                    f.write(body)
+                with os.fdopen(fd, "w", encoding="utf-8") as f:
+                    f.write(seed.hex())
             except OSError:
                 os.unlink(path)            # a half-written seed would block the next keygen (O_EXCL)
                 raise
@@ -131,11 +137,12 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
     except OSError as e:
         raise OutputNotWritten(f"{path}: {e.strerror or e}") from None
     finally:
-        if tmp is not None:
-            try:
-                os.unlink(tmp)
-            except OSError:
-                pass
+        for remove, what in ((os.unlink, tmp), (os.rmdir, box)):
+            if what is not None:
+                try:
+                    remove(what)
+                except OSError:
+                    pass
     return {"keyfile": path, "public_key_hex": pub}
 
 

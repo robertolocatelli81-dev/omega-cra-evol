@@ -8,8 +8,12 @@ version = "0.15.0"
 description = "Firm-side, offline-verifiable evidence for the EU Cyber Resilience Act: SBOM records, the Art. 14 clock, SRP-aligned notices, a 10-year crypto-agile seal — in the cryptovalid ledger profile"
 readme = "README.md"
 requires-python = ">=3.9"
-license = "AGPL-3.0-or-later AND Apache-2.0"   # Apache-2.0: omega_cra_evol/_nucleo/ (0.15.0)
-license-files = ["LICENSE", "omega_cra_evol/_nucleo/LICENSE", "omega_cra_evol/_nucleo/NOTICE"]
+# every licence of a file of the wheel (THIRD_PARTY_NOTICES.md): Apache-2.0 is omega_cra_evol/_nucleo/ (0.15.0) and the
+# CycloneDX schemas, CC0-1.0 the OpenVEX schema, CC-BY-3.0 and Community-Spec-1.0 the SPDX schemas
+license = "AGPL-3.0-or-later AND Apache-2.0 AND CC0-1.0 AND CC-BY-3.0 AND Community-Spec-1.0"
+license-files = ["LICENSE", "omega_cra_evol/_nucleo/LICENSE", "omega_cra_evol/_nucleo/NOTICE", "omega_cra_evol/data/cyclonedx/LICENSE",
+                 "omega_cra_evol/data/openvex/LICENSE-CC0-1.0", "omega_cra_evol/data/spdx/LICENSE-CC-BY-3.0",
+                 "omega_cra_evol/data/spdx/LICENSE-Community-Spec-1.0"]
 authors = [{name = "Roberto Locatelli"}]
 keywords = ["cyber-resilience-act", "CRA", "SBOM", "CycloneDX", "vulnerability-reporting", "ENISA", "evidence", "audit", "hash-chain"]
 classifiers = ["Programming Language :: Python :: 3",

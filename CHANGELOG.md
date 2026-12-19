@@ -34,7 +34,8 @@
   `nucleo_sync.py` into `omega_cra_evol/_nucleo/` (in the wheel and the sdist, with its LICENSE, NOTICE and manifest;
   THIRD_PARTY_NOTICES.md), no longer written again here; the CI checks the copy against the tag's commit. Against the
   check written here before, on 330 tokens made here (10 of them by `openssl ts -reply` with RSA and ECDSA keys over
-  SHA-1, MD5, SHA-2 and SHA3-256) and 300 000 mutations of them, the verdict differs on none; only the words for a SignerInfo that is not
+  SHA-1, MD5, SHA-2 and SHA3-256) and 300 000 mutations of them, the verdict differs on none (measured on 2026-12-19, OpenSSL
+  3.0.22; the comparison is not a test of this repository: the earlier check is no longer in it); only the words for a SignerInfo that is not
   read change. OpenSSL 4.1.0 (the Windows runners) does not take sha1WithRSAEncryption written as the digest
   ("unsupported"): there the test reads that refusal, and the token is `signature_invalid` all the same.
 - **Pinned certificates of one name.** With two pinned CAs of the same subject and a TSA certificate without
@@ -66,15 +67,21 @@
 
 ### Signing keys
 
-- **The seed file of `cra keygen` is private on Windows too (security).** Until 0.14.0 it was created with `os.open(...,
-  0o600)`: on Windows a mode sets only the read-only attribute, and the file kept the access list inherited from its
-  folder: in a folder whose list lets other users read (a shared folder, `C:\ProgramData`), they could read the seed;
-  in the user's own profile the inherited list is this user, SYSTEM and the administrators. The seed is now written to a file made by the core's
-  `create_private` (0600; on Windows an access list of this user only, set before a byte is written), then linked to the
-  path given: an existing path is still refused untouched, and the key appears only whole. Where the file system has no
-  hard links (FAT, 9p, some network shares) the exclusive create of 0.14.0 is used. Not measured on Windows here: the
-  test `tests/test_keygen_private_20261219.py` reads the access list with `icacls` in CI, with a positive control (a file
-  made as 0.14.0 made it has more than one entry).
+- **The seed file of `cra keygen` is private on Windows too (security).** From 0.1.0 to 0.14.0 it was created with
+  `os.open(..., 0o600)`: on Windows a mode sets only the read-only attribute, and a new file has the access list
+  inherited from its folder (Microsoft, "File Security and Access Rights", read on 2026-12-19): in a folder whose list
+  lets other users read what is created in it, they could read the seed. The seed is now written to a file made by the
+  core's `create_private` (0600; on Windows an access list of this user only), then linked to the path given: an
+  existing path is still refused untouched, and the key appears only whole. On Windows that file is made inside a
+  folder of the core's `private_tmpdir`, already this user's only: Windows checks access when a file is opened, so a
+  file made with the folder's list and restricted a moment later could still be read through a handle opened in that
+  moment. Where the file system has no hard links, on POSIX the exclusive create of 0.14.0
+  is used, with 0600; on Windows the key is not written and the system's reason is given (before, a file with the
+  folder's list). Not measured on Windows here: the test `tests/test_keygen_private_20261219.py` reads the access list
+  with `icacls` in CI, with a positive control (a file made as 0.14.0 made it has more than one entry); the order of the
+  calls on Windows is tested on every system with the access-list call recorded.
+- **openssl as a batch file is not run (Windows).** An `openssl.bat` or `openssl.cmd` on PATH was run through cmd.exe,
+  which reads the arguments by the rules of a shell; it is now "no verdict", as omega-nucleo-comune's `run_program` does.
 
 ### Long-term seal
 

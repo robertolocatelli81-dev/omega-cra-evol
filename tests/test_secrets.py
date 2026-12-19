@@ -156,7 +156,7 @@ class TheInputs(unittest.TestCase):
                     i = t.find(marker, i + 1)
         self.assertEqual(names,   # PYTHONIOENCODING (0.13.2): the receipt's encoding, not a secret; PATH and PATHEXT
                          # (0.15.0): the folders _nucleo's which_absolute searches for openssl, not secrets; SystemRoot
-                         # (0.15.0): where _nucleo/files.py finds whoami.exe on Windows, a function this package does not call
+                         # (0.15.0): where _nucleo/files.py finds whoami.exe on Windows (keygen's private file reads this user's SID with it)
                          {"AWS_ACCESS_KEY_ID", "AWS_SECRET_ACCESS_KEY", "AWS_SESSION_TOKEN", "AWS_KMS_ENDPOINT", "PYTHONIOENCODING",
                           "PATH", "PATHEXT", "SystemRoot"})
 
@@ -169,7 +169,8 @@ class TheInputs(unittest.TestCase):
     def test_one_child_process(self):
         hits = [n for n in self.sources()
                 if any(w in self.read(n) for w in ("subprocess.run(", "Popen(", "os.system(", "os.exec", "os.spawn"))]
-        # _nucleo/ (0.15.0): functions of the copy this package does not call (it calls weak_token_signature and which_absolute)
+        # _nucleo/ (0.15.0): of the copy this package calls weak_token_signature, which_absolute, and for keygen create_private and
+        # private_tmpdir (on Windows these run whoami.exe for this user's SID); the rest of those files it does not call
         self.assertEqual(hits, ["_nucleo/files.py", "_nucleo/isolation.py", "_nucleo/programs.py", "time_anchor.py"])
         self.assertEqual(self.read("time_anchor.py").count("subprocess.run("), 1)
 
