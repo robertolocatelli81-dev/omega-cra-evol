@@ -146,11 +146,69 @@ class KeygenPrivate(unittest.TestCase):
             asked = []
             with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: asked.append(folder)), \
                     mock.patch.object(os, "link", side_effect=AssertionError("no link on such a volume")):
-                r = signing.keygen(p)
+                r = signing.keygen(p, allow_not_private=True)
             self.assertEqual(asked, [d])                 # the folder the file is made in, not the path of the file
             self.assertEqual(self.calls, [])
             self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
             self.assertEqual(os.listdir(d), ["k.seed"])
+
+    def test_windows_volume_without_access_lists_is_refused(self):
+        """fails on 1ca7306: there the seed was written on FAT/exFAT, readable by whoever reads the volume. Now refused
+        before any write, unless asked"""
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.seed")
+            with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: False), \
+                    mock.patch.object(os, "open", side_effect=AssertionError("nothing is opened")), \
+                    self.assertRaises(signing.SeedNotPrivate) as e:
+                signing.keygen(p)
+            self.assertIn("--allow-not-private", str(e.exception))
+            self.assertEqual(self.calls, [])
+            self.assertEqual(os.listdir(d), [])
+
+    @unittest.skipIf(os.name == "nt", "the mode of a POSIX volume that ignores it (vfat): on Windows the access list is read")
+    def test_posix_volume_that_ignores_the_mode_is_refused(self):
+        """vfat: the mode comes from the mount (fmask), 0600 is not kept. The file as the system reports it is read (a
+        group-readable seed is refused too), in each way it is made: the core's private file, the exclusive create when
+        there are no hard links; nothing stays, no descriptor stays open; with allow_not_private the seed is written"""
+        real_fstat, real_open, real_cp = os.fstat, os.open, signing.create_private
+        for where in ("core", "exclusive", "exclusive-only"):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "k.seed")
+                marked, fds = set(), []
+
+                def opened(path, *a, **k):
+                    fd = real_open(path, *a, **k)
+                    if path == p:
+                        marked.add(fd)
+                    return fd
+
+                def made(*a, **k):
+                    fd, tmp = real_cp(*a, **k)
+                    fds.append(fd)
+                    if where != "exclusive-only":
+                        marked.add(fd)
+                    return fd, tmp
+
+                def vfat(fd):
+                    r = real_fstat(fd)
+                    return os.stat_result((r.st_mode | 0o040,) + tuple(r)[1:]) if fd in marked else r
+                with contextlib.ExitStack() as st:
+                    st.enter_context(mock.patch.object(os, "fstat", vfat))
+                    st.enter_context(mock.patch.object(os, "open", opened))
+                    st.enter_context(mock.patch.object(signing, "create_private", made))
+                    if where != "core":
+                        st.enter_context(mock.patch.object(os, "link", side_effect=PermissionError(1, "Operation not permitted")))
+                    with self.assertRaises(signing.SeedNotPrivate, msg=where) as e:
+                        signing.keygen(p)
+                    self.assertIn("mode 640", str(e.exception))
+                    self.assertEqual(os.listdir(d), [], where)
+                    for fd in fds:
+                        with self.assertRaises(OSError, msg=where):      # closed, not left to the garbage collector
+                            real_fstat(fd)
+                    marked.clear()
+                    r = signing.keygen(p, allow_not_private=True)
+                self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
+                self.assertEqual(os.listdir(d), ["k.seed"])
 
     def test_windows_volume_without_access_lists_a_failed_write(self):
         """the exclusive create leaves nothing when the write fails, also when the file object cannot be made: the
@@ -169,7 +227,7 @@ class KeygenPrivate(unittest.TestCase):
                     return f
                 with self.as_windows(d), mock.patch.object(signing, "_volume_keeps_acls", lambda folder: False), \
                         mock.patch.object(os, "fdopen", fails), self.assertRaises(signing.OutputNotWritten) as e:
-                    signing.keygen(p)
+                    signing.keygen(p, allow_not_private=True)
                 self.assertIn("No space left", str(e.exception))
                 self.assertEqual(len(fds), 1, what)
                 with self.assertRaises(OSError, msg=what):       # closed: not left to the garbage collector

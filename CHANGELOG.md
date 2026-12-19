@@ -76,12 +76,16 @@
   folder of the core's `private_tmpdir`, already this user's only: Windows checks access when a file is opened, so a
   file made with the folder's list and restricted a moment later could still be read through a handle opened in that
   moment. On a Windows volume that keeps no access lists (FAT, exFAT: FILE_PERSISTENT_ACLS of GetVolumeInformationW
-  not set; when it cannot be read the volume is taken as keeping them) there is no list to inherit, and the exclusive
-  create of 0.14.0 is used: the seed there is not private, it can be read by whoever can read the volume, as before
-  (Microsoft, "GetVolumeInformationW": "the NTFS file system preserves and enforces ACLs, and the FAT file system
-  does not"; exFAT by its "File System Functionality Comparison", its flag not measured here). Where the file system has no hard links, on POSIX the exclusive create of 0.14.0 is used,
-  with 0600; on a Windows volume with access lists the key is not written and the system's reason is given (before, a
-  file with the folder's list). The flag is read in CI on the temporary folder (NTFS: kept) and on the FAT volume the
+  not set; when it cannot be read the volume is taken as keeping them) the seed cannot be private, it would be read
+  by whoever can read the volume (Microsoft, "GetVolumeInformationW": "the NTFS file system preserves and enforces
+  ACLs, and the FAT file system does not"; exFAT by its "File System Functionality Comparison", its flag not measured
+  here). **Change of behaviour:** there `cra keygen` now refuses before writing anything (exit 1, one line), as it does
+  on POSIX when the file it made is readable by others than its owner (vfat, where the mode comes from the mount: the
+  mode the system reports for the open file is read; simulated in the tests, not measured on a vfat volume);
+  `--allow-not-private` writes the seed there anyway, as 0.14.0 did, and says so on stderr. API (provisional tier):
+  `signing.keygen(path, alg, allow_not_private=False)` and the new `signing.SeedNotPrivate` (a `RuntimeError`). Where the file system has
+  no hard links, on POSIX the exclusive create of 0.14.0 is used, with 0600 and the same check; on a Windows volume
+  with access lists the key is not written and the system's reason is given (before, a file with the folder's list). The flag is read in CI on the temporary folder (NTFS: kept) and on the FAT volume the
   CI makes (not kept). Not measured on Windows here: the test `tests/test_keygen_private_20261219.py` reads the access list
   with `icacls` in CI, with a positive control (a file made as 0.14.0 made it has more than one entry); the order of the
   calls on Windows is tested on every system with the access-list call recorded.

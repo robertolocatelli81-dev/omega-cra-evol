@@ -470,12 +470,19 @@ class LedgerNeverHalfWritten(unittest.TestCase):
         if not S.HAVE_FSIZE:   # Windows: the seed on the full volume
             key = os.path.join(S.volume_dir(self), "k.seed")
             S.fill_volume()
-        rc, err, _ = run(self.py("keygen", key), "file", self.W, fsize=0 if S.HAVE_FSIZE else None)
+        # Windows: the volume is FAT, it keeps no access lists: keygen refuses unless asked (19/12/2026)
+        opt = () if S.HAVE_FSIZE else ("--allow-not-private",)
+        rc, err, _ = run(self.py("keygen", key, *opt), "file", self.W, fsize=0 if S.HAVE_FSIZE else None)
         self.assertEqual(rc, 74, err)
         if not S.HAVE_FSIZE:
-            S.unfill_volume()   # room again: the second keygen below must succeed there
+            S.unfill_volume()   # room again: the keygens below must reach the volume
         self.assertFalse(os.path.lexists(key), "an empty seed would block the next keygen (O_EXCL)")
-        rc, err, _ = run(self.py("keygen", key), "file", self.W)
+        if not S.HAVE_FSIZE:
+            rc, err, _ = run(self.py("keygen", key), "file", self.W)
+            self.assertEqual(rc, 1, err)
+            self.assertIn("access lists", err)
+            self.assertFalse(os.path.lexists(key), "refused, yet a seed was written")
+        rc, err, _ = run(self.py("keygen", key, *opt), "file", self.W)
         self.assertEqual(rc, 0, err)
 
 

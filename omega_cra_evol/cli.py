@@ -476,7 +476,8 @@ def _main(argv: List[str] = None) -> int:
         s.add_argument("--tip-key", help="Ed25519 seed file: sign the chain tip after each append (cryptovalid_tip/1)")
         s.add_argument("--support-period-end", help="ISO-8601 end of the product's support period (retention = 10 years or this, whichever is longer)")
 
-    s = sub.add_parser("keygen", help="generate a key file (0600): an Ed25519 seed, or a composite key for `seal --seal-key`"); s.add_argument("path")
+    s = sub.add_parser("keygen", help="generate a key file readable by its owner only (refused where the volume cannot keep it so): an Ed25519 seed, or a composite key for `seal --seal-key`"); s.add_argument("path")
+    s.add_argument("--allow-not-private", action="store_true", help="write the seed also on a volume that cannot keep it private (FAT, exFAT, vfat)")
     s.add_argument("--alg", default="ed25519", choices=("ed25519", SEAL_COMPOSITE), help="spec/SEAL_ALGORITHMS.md (default ed25519)")
     s = sub.add_parser("sbom", help="record an SBOM"); common(s)
     s.add_argument("--from-cyclonedx", help="ingest a CycloneDX JSON (Syft, Trivy, cdxgen…)")
@@ -615,7 +616,9 @@ def _main(argv: List[str] = None) -> int:
 
     if a.cmd == "keygen":
         try:
-            r = keygen(a.path, a.alg)
+            if a.allow_not_private:
+                _say("keygen: --allow-not-private: on a volume that cannot keep it private the seed is readable by whoever reads the volume\n")
+            r = keygen(a.path, a.alg, allow_not_private=a.allow_not_private)
         except FileExistsError:   # the refusal (O_EXCL): an existing key is never overwritten — one line, no traceback
             _say(f"keygen refused: {a.path} already exists (an existing key is never overwritten)\n")
             return 1

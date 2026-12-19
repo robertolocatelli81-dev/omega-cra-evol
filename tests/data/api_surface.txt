@@ -269,10 +269,11 @@ signing.HEX64_RE: const
 signing.INSTANT_RE: const
 signing.SIDECAR_KEYS: const
 signing.SIG_KIND: const
+signing.SeedNotPrivate: class(RuntimeError)
 signing.TIP_KIND: const
 signing.WEAK_ED25519_KEYS: const
 signing.is_instant(s: Any) -> bool
-signing.keygen(path: str, alg: str='ed25519') -> Dict[str, str]
+signing.keygen(path: str, alg: str='ed25519', allow_not_private: bool=False) -> Dict[str, str]
 signing.load_key(path: str) -> Tuple[Any, str]
 signing.pack_digest(pack: Dict[str, Any]) -> str
 signing.sidecar_fields_ok(side: Dict[str, Any]) -> bool

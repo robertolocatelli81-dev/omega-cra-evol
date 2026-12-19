@@ -10,7 +10,7 @@ from __future__ import annotations
 # The names other code may import from this module (provisional tier of API.md: typed, may change in a minor
 # release with a changelog note). Everything else here is private. tests/test_api_surface.py keeps the list.
 __all__ = [
-    "HEX128_RE", "HEX64_RE", "INSTANT_RE", "SIDECAR_KEYS", "SIG_KIND", "TIP_KIND", "WEAK_ED25519_KEYS",
+    "HEX128_RE", "HEX64_RE", "INSTANT_RE", "SIDECAR_KEYS", "SIG_KIND", "SeedNotPrivate", "TIP_KIND", "WEAK_ED25519_KEYS",
     "is_instant", "keygen", "load_key", "pack_digest", "sidecar_fields_ok", "sidecar_path",
     "sidecar_unknown_fields", "sign_pack", "signed_payload", "tip_payload", "verify_pack_signature",
     "verify_tip", "weak_ed25519_key", "write_tip",
@@ -103,8 +103,20 @@ def _volume_keeps_acls(folder: str) -> bool:
     return bool(flags.value & 0x00000008)
 
 
-def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
-    """`alg`: "ed25519", or longterm.SEAL_COMPOSITE for the key of a seal (spec/SEAL_ALGORITHMS.md §3)"""
+class SeedNotPrivate(RuntimeError):
+    """The volume cannot keep the seed file private (FAT, exFAT; vfat on POSIX): nothing is written unless asked"""
+
+
+def _check_private(fd: int, path: str) -> None:
+    # POSIX: on vfat the mode comes from the mount (fmask/umask), not from 0600 — read what the file really is
+    if os.name != "nt" and os.fstat(fd).st_mode & 0o077:
+        raise SeedNotPrivate(f"{path}: the volume does not keep the seed private (mode "
+                             f"{os.fstat(fd).st_mode & 0o777:o}); nothing written, --allow-not-private to write it anyway")
+
+
+def keygen(path: str, alg: str = "ed25519", allow_not_private: bool = False) -> Dict[str, str]:
+    """`alg`: "ed25519", or longterm.SEAL_COMPOSITE for the key of a seal (spec/SEAL_ALGORITHMS.md §3).
+    The seed is written only where its file can be private; `allow_not_private` writes it on such a volume anyway"""
     if alg == "ed25519":
         Ed25519PrivateKey, _, ser = _ed()
         sk = Ed25519PrivateKey.generate()
@@ -127,6 +139,13 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
 
     def exclusive():
         fd = os.open(path, os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+        if not allow_not_private:
+            try:
+                _check_private(fd, path)
+            except SeedNotPrivate:
+                os.close(fd)
+                os.unlink(path)
+                raise
         try:
             try:
                 f = os.fdopen(fd, "w", encoding="utf-8")
@@ -141,11 +160,20 @@ def keygen(path: str, alg: str = "ed25519") -> Dict[str, str]:
     tmp = box = None
     try:
         if os.name == "nt" and not _volume_keeps_acls(folder):
-            exclusive()                    # FAT, exFAT: no access lists there, the file is as open as the volume is
+            if not allow_not_private:      # FAT, exFAT: no access lists there, the file would be as open as the volume is
+                raise SeedNotPrivate(f"{path}: the volume keeps no access lists (FAT, exFAT); nothing written, "
+                                     "--allow-not-private to write it anyway")
+            exclusive()
             return {"keyfile": path, "public_key_hex": pub}
         if os.name == "nt":
             box = private_tmpdir(".keygen-", folder)
         fd, tmp = create_private(box or folder, ".keygen-", ".tmp")
+        if not allow_not_private:
+            try:
+                _check_private(fd, path)
+            except SeedNotPrivate:
+                os.close(fd)               # tmp is removed below
+                raise
         with os.fdopen(fd, "w", encoding="utf-8") as f:
             f.write(seed.hex())
             f.flush()
