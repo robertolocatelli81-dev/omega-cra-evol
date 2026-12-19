@@ -2,8 +2,8 @@
 """keygen (0.15.0): the seed file is private on every system — 0600 on POSIX, on Windows an access list of this user
 only from its birth (os.open's mode there sets only the read-only attribute: the file kept the folder's inherited list) —
 an existing path is refused untouched, and no temporary file stays, also where there are no hard links (POSIX: the
-exclusive create of 0.14.0; Windows: not written). On a Windows volume that keeps no access lists (FAT, exFAT) the
-exclusive create of 0.14.0: the file there is as open as the volume."""
+exclusive create of 0.14.0; Windows: not written). Where the file cannot be private (FAT, exFAT on Windows; a mode not
+kept on POSIX; on macOS access-list entries inherited from the folder) nothing is written unless asked."""
 import contextlib
 import os
 import re
@@ -209,6 +209,114 @@ class KeygenPrivate(unittest.TestCase):
                     r = signing.keygen(p, allow_not_private=True)
                 self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
                 self.assertEqual(os.listdir(d), ["k.seed"])
+
+    @unittest.skipIf(os.name == "nt", "POSIX: on Windows the access list is the core's own")
+    def test_macos_inherited_access_list_is_refused(self):
+        """fails on 331cd60: on macOS a folder entry marked file_inherit is copied to the new file and evaluated before
+        its mode; 0600 alone was taken as private. Simulated here (darwin, a list with entries); read for real below"""
+        for where in ("core", "exclusive"):
+            with tempfile.TemporaryDirectory() as d:
+                p = os.path.join(d, "k.seed")
+                with contextlib.ExitStack() as st:
+                    st.enter_context(mock.patch.object(sys, "platform", "darwin"))
+                    st.enter_context(mock.patch.object(signing, "_acl_has_entries", lambda fd: True))
+                    if where == "exclusive":
+                        st.enter_context(mock.patch.object(os, "link", side_effect=PermissionError(1, "Operation not permitted")))
+                    with self.assertRaises(signing.SeedNotPrivate, msg=where) as e:
+                        signing.keygen(p)
+                    self.assertIn("chmod -N", str(e.exception))
+                    self.assertEqual(os.listdir(d), [], where)
+                    r = signing.keygen(p, allow_not_private=True)
+                self.assertEqual(signing.load_key(p)[1], r["public_key_hex"])
+            with tempfile.TemporaryDirectory() as d:      # positive control of the branch: no entries, written
+                with mock.patch.object(sys, "platform", "darwin"), \
+                        mock.patch.object(signing, "_acl_has_entries", lambda fd: False):
+                    signing.keygen(os.path.join(d, "k.seed"))
+
+    def test_macos_access_list_reader(self):
+        """the libSystem calls with a stand-in: entries -> True, no list (ENOENT) -> False, any other failure -> True"""
+        import ctypes
+        import errno
+
+        class F:
+            def __init__(self, fn):
+                self.fn = fn
+
+            def __call__(self, *a):
+                return self.fn(*a)
+
+        def lib(acl, err, first):
+            freed = []
+
+            def get(fd, typ):
+                assert typ == 0x100, typ
+                if err is not None:
+                    ctypes.set_errno(err)
+                return acl
+
+            class L:
+                acl_get_fd_np = F(get)
+                acl_get_entry = F(lambda a, i, p: 0 if (a, i) == (acl, 0) and first else -1)
+                acl_free = F(freed.append)
+            return L(), freed
+        for acl, err, first, want in ((1234, 0, True, True), (1234, 0, False, False), (None, errno.ENOENT, False, False),
+                                      (None, errno.EBADF, False, True), (None, 0, False, True),
+                                      (None, None, False, True)):     # errno left as it was: not taken as "no list"
+            lb, freed = lib(acl, err, first)
+            ctypes.set_errno(errno.ENOENT)
+            with mock.patch.object(ctypes, "CDLL", lambda *a, **k: lb):
+                self.assertIs(signing._acl_has_entries(3), want, (acl, err, first))
+            self.assertEqual(freed, [acl] if acl else [])
+
+        def no_lib(*a, **k):
+            raise OSError(2, "image not found")
+        with mock.patch.object(ctypes, "CDLL", no_lib):
+            self.assertIs(signing._acl_has_entries(3), True)
+
+    @unittest.skipUnless(sys.platform == "darwin", "macOS: chmod +a")
+    def test_macos_inherited_access_list_measured(self):
+        """a folder with "everyone allow read,file_inherit": a file made there has the entry (positive control of the
+        reader), one made elsewhere has none; keygen refuses there and leaves nothing"""
+        with tempfile.TemporaryDirectory() as d, tempfile.TemporaryDirectory() as plain:
+            subprocess.run(["/bin/chmod", "+a", "everyone allow read,file_inherit", d], check=True)
+            for folder, want in ((d, True), (plain, False)):
+                fd = os.open(os.path.join(folder, "ctl"), os.O_WRONLY | os.O_CREAT | os.O_EXCL, 0o600)
+                try:
+                    self.assertIs(signing._acl_has_entries(fd), want, folder)
+                finally:
+                    os.close(fd)
+                os.unlink(os.path.join(folder, "ctl"))
+            with self.assertRaises(signing.SeedNotPrivate):
+                signing.keygen(os.path.join(d, "k.seed"))
+            self.assertEqual(os.listdir(d), [])
+            r = signing.keygen(os.path.join(d, "k.seed"), allow_not_private=True)
+            self.assertEqual(signing.load_key(os.path.join(d, "k.seed"))[1], r["public_key_hex"])
+
+    def test_cli_allow_not_private(self):
+        """the command line on every system: refused, exit 1, one line, nothing written; with the option the warning on
+        stderr and the seed written (before, only the Windows FAT test reached the option)"""
+        import io
+        from omega_cra_evol import cli
+        real = os.fstat
+
+        def vfat(fd):
+            r = real(fd)
+            return os.stat_result((r.st_mode | 0o004,) + tuple(r)[1:])
+        with tempfile.TemporaryDirectory() as d:
+            p = os.path.join(d, "k.seed")
+            for opt, rc in (((), 1), (("--allow-not-private",), 0)):
+                err = io.StringIO()
+                with contextlib.ExitStack() as st:
+                    if os.name == "nt":                 # a volume without access lists (FAT)
+                        st.enter_context(mock.patch.object(signing, "_volume_keeps_acls", lambda folder: False))
+                    else:                               # a volume that does not keep the mode (vfat)
+                        st.enter_context(mock.patch.object(os, "fstat", vfat))
+                    st.enter_context(contextlib.redirect_stderr(err))
+                    st.enter_context(contextlib.redirect_stdout(io.StringIO()))
+                    got = cli._main(["keygen", *opt, p])
+                self.assertEqual((got, err.getvalue().count("\n")), (rc, 1), err.getvalue())
+                self.assertEqual(os.path.exists(p), rc == 0)
+                self.assertIn("--allow-not-private", err.getvalue())    # the refusal names the way out
 
     def test_windows_volume_without_access_lists_a_failed_write(self):
         """the exclusive create leaves nothing when the write fails, also when the file object cannot be made: the

@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Ed25519 signing: file key (hex seed, 0600), signed chain tip (cryptovalid_tip/1, byte-identical payload so
+"""Ed25519 signing: file key (hex seed, readable by its owner only), signed chain tip (cryptovalid_tip/1, byte-identical payload so
 cryptovalid's Python/JS/Go checkers verify it), and the evidence-pack signature sidecar (`<pack>.sig.json`).
 
 Honest scope: a file key proves WHICH key signed, not WHO holds it; for attribution to an organisation put the key
@@ -16,9 +16,11 @@ __all__ = [
     "verify_tip", "weak_ed25519_key", "write_tip",
 ]
 
+import errno
 import hashlib
 import json
 import os
+import sys
 from datetime import datetime, timezone
 from typing import Any, Dict, Optional, Tuple
 
@@ -107,11 +109,41 @@ class SeedNotPrivate(RuntimeError):
     """The volume cannot keep the seed file private (FAT, exFAT; vfat on POSIX): nothing is written unless asked"""
 
 
+def _acl_has_entries(fd: int) -> bool:
+    """macOS: whether the open file has access-list entries. An entry of the folder marked file_inherit (`chmod +a`) is
+    copied to every file made in it and is evaluated before the mode (xnu vnode_authorize: an ACL allow is granted
+    without the mode bits), so 0600 does not make it private. True when the list cannot be read: the stricter way"""
+    import ctypes
+    try:
+        c = ctypes.CDLL("/usr/lib/libSystem.B.dylib", use_errno=True)
+        c.acl_get_fd_np.restype = ctypes.c_void_p
+        c.acl_get_fd_np.argtypes = (ctypes.c_int, ctypes.c_int)
+        c.acl_get_entry.argtypes = (ctypes.c_void_p, ctypes.c_int, ctypes.POINTER(ctypes.c_void_p))
+        c.acl_free.argtypes = (ctypes.c_void_p,)
+        ctypes.set_errno(0)
+        acl = c.acl_get_fd_np(fd, 0x100)                  # ACL_TYPE_EXTENDED
+        if not acl:
+            return ctypes.get_errno() != errno.ENOENT     # ENOENT: the file has no list
+        try:
+            return c.acl_get_entry(acl, 0, ctypes.byref(ctypes.c_void_p())) == 0   # ACL_FIRST_ENTRY: 0 = one exists
+        finally:
+            c.acl_free(acl)
+    except (AttributeError, OSError):
+        return True
+
+
 def _check_private(fd: int, path: str) -> None:
     # POSIX: on vfat the mode comes from the mount (fmask/umask), not from 0600 — read what the file really is
-    if os.name != "nt" and os.fstat(fd).st_mode & 0o077:
+    if os.name == "nt":
+        return
+    mode = os.fstat(fd).st_mode
+    if mode & 0o077:
         raise SeedNotPrivate(f"{path}: the volume does not keep the seed private (mode "
-                             f"{os.fstat(fd).st_mode & 0o777:o}); nothing written, --allow-not-private to write it anyway")
+                             f"{mode & 0o777:o}); nothing written, --allow-not-private to write it anyway")
+    if sys.platform == "darwin" and _acl_has_entries(fd):
+        raise SeedNotPrivate(f"{path}: the file takes access-list entries from its folder (macOS, chmod +a ... "
+                             "file_inherit), checked before its mode; nothing written, remove them (chmod -N on the "
+                             "folder) or --allow-not-private to write it anyway")
 
 
 def keygen(path: str, alg: str = "ed25519", allow_not_private: bool = False) -> Dict[str, str]:

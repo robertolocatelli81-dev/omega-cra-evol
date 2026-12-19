@@ -80,8 +80,14 @@
   by whoever can read the volume (Microsoft, "GetVolumeInformationW": "the NTFS file system preserves and enforces
   ACLs, and the FAT file system does not"; exFAT by its "File System Functionality Comparison", its flag not measured
   here). **Change of behaviour:** there `cra keygen` now refuses before writing anything (exit 1, one line), as it does
-  on POSIX when the file it made is readable by others than its owner (vfat, where the mode comes from the mount: the
-  mode the system reports for the open file is read; simulated in the tests, not measured on a vfat volume);
+  on POSIX when the mode the system reports for the file it made has any bit for group or others (vfat, where the mode
+  comes from the mount; simulated in the tests, not measured on a vfat volume), and on macOS when that file has
+  access-list entries (a folder entry marked `file_inherit` by `chmod +a` is copied to every file made in it and is
+  evaluated before the mode: xnu `vnode_authorize`, read at tag xnu-12377.121.6; any entry is refused, also a harmless
+  one: `chmod -N` on the folder removes them; the test with a real `chmod +a` runs on the macOS runners, not measured
+  here). On Linux a default POSIX ACL does not need it: the mask takes the group bits of the mode 0600, none, and the
+  named entries count only within the mask (measured here on btrfs: a default ACL giving a named user rwx leaves the
+  seed 0600 with mask `---`);
   `--allow-not-private` writes the seed there anyway, as 0.14.0 did, and says so on stderr. API (provisional tier):
   `signing.keygen(path, alg, allow_not_private=False)` and the new `signing.SeedNotPrivate` (a `RuntimeError`). Where the file system has
   no hard links, on POSIX the exclusive create of 0.14.0 is used, with 0600 and the same check; on a Windows volume
