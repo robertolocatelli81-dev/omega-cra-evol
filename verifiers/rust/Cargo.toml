@@ -10,4 +10,4 @@ name = "cra-verify"
 path = "src/main.rs"
 
 [dependencies]
-ed25519-dalek = "2"
+ed25519-dalek = "3"
