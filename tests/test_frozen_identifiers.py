@@ -45,7 +45,8 @@ DIGESTS = {
     "tests/fixtures": (89, "48a1ff375d36a88e0572497d80e9c2eb6cf1cdf478a488417f0e3a5aec6d65d5"),
 }
 # files added under those trees after the rename, by name: what was there before stays byte for byte, these are new
-ADDED_AFTER_THE_RENAME = {"tests/fixtures/enisa/enisa_srp_glossary_20261130.html"}   # ENISA glossary 1.7, read 30/11/2026
+ADDED_AFTER_THE_RENAME = {"tests/fixtures/enisa/enisa_srp_glossary_20261130.html",    # ENISA glossary 1.7, read 30/11/2026
+                          "tests/fixtures/enisa/enisa_srp_glossary_20261223.html"}    # ENISA glossary 1.8, read 23/12/2026
 
 
 def tree_digest(root, rel):

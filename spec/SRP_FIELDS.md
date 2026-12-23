@@ -1,14 +1,15 @@
 # SRP field schema (Art. 14 notifications)
 
-Current glossary: ENISA CRA SRP Glossary, page "Version 1.7. Last update: 27 November 2026", read 2026-11-30
+Current glossary: ENISA CRA SRP Glossary, page "Version 1.8. Last update: 21 December 2026", read 2026-12-23
 (https://www.enisa.europa.eu/topics/product-security/single-reporting-platform-srp/cra-srp-glossary2; raw page sha256
-`6ef37c1ce3fb009c8bb7916fee7c22184877b7035ee47c1176b004aced8ee69a`), table extracted with `scripts/srp_glossary.py`
-into `spec/sources/enisa_srp_glossary_20261130.json`. A notice built today records
-`"glossary_version": "enisa_srp_glossary_20261130"`. The per-stage codes in the tables at the end are DERIVED from the
-vendored snapshots by `tests/test_srp_glossary_16.py` and `tests/test_srp_glossary_17.py` (the tests fail if the module
-and a snapshot disagree).
+`8b03097c47e07d31db0a4e7e92e7626593e1c8bbe5a41b7e1615483f95e71bf5`), table extracted with `scripts/srp_glossary.py`
+into `spec/sources/enisa_srp_glossary_20261223.json`. A notice built today records
+`"glossary_version": "enisa_srp_glossary_20261223"`. The per-stage codes in the tables at the end are DERIVED from the
+vendored snapshots by `tests/test_srp_glossary_16.py`, `tests/test_srp_glossary_17.py` and
+`tests/test_srp_glossary_18.py` (the tests fail if the module and a snapshot disagree).
 
-Field names are ours (snake_case) and map 1:1 to the glossary rows. `manufacturer_name` is system-generated in the
+Field names are ours (snake_case) and map 1:1 to the glossary rows, with one exception since the glossary 1.8: row i31
+is two fields, the choice `suspected_malicious` and the description it shows, `suspected_malicious_description`. `manufacturer_name` is system-generated in the
 portal; here it is a plain field so the payload is self-contained. The SRP is a web portal
 (https://portal.cra-srp.enisa.europa.eu/, EU Login + MFA, Assigned Representative role); ENISA's FAQ says no API is
 provided at the initial release. This tool builds and checks the payload per stage and writes a dry-run drop file;
@@ -25,7 +26,30 @@ ENISA's page number is not an identifier: the tables of 10/09/2026 and of 25/09/
 | `enisa_srp_glossary_20260929` | "Version 1.3. Last update: 25 September 2026" | 2026-09-29 | 40 (+v26a) | `srp-notice/1` | cra-evidence 0.4.0 – 0.6.0 |
 | `enisa_srp_glossary_20261010` | "Version 1.4. Last update: 01 October 2026" | 2026-10-10 | 42 (+40, +41) | history only: no notice was built under it | — |
 | `enisa_srp_glossary_20261112` | "Version 1.6. Last update: 21 October 2026" | 2026-11-12 | 43 (+7a) | `srp-notice/2` | omega-cra-evol 0.7.0 – 0.13.3 |
-| `enisa_srp_glossary_20261130` | "Version 1.7. Last update: 27 November 2026" | 2026-11-30 | 43 | `srp-notice/2` | from this change on |
+| `enisa_srp_glossary_20261130` | "Version 1.7. Last update: 27 November 2026" | 2026-11-30 | 43 | `srp-notice/2` | omega-cra-evol 0.14.0 – 0.15.0 |
+| `enisa_srp_glossary_20261223` | "Version 1.8. Last update: 21 December 2026" | 2026-12-23 | 43 | `srp-notice/2` | from this change on |
+
+What changed from 20261130 to 20261223 (measured row by row on the two snapshots by `scripts/srp_glossary.py check`:
+8 differences with the version line; same rows, same order, same stage cells, no notes outside the table):
+- Row i31 "Incident is suspected of unlawful or malicious acts": "Expected format" passes from "Free text" to
+  "Select one: Yes/Unknown/No", and the guidance reads: "Select "Yes" when available evidence indicates intentional
+  unlawful or malicious activity. If "Yes" is selected, a mandatory description free-text field is displayed and must
+  be completed by the user. Select "Unknown" while the cause remains unresolved. If "Unknown" is selected, an optional
+  description free-text field is displayed and can be completed by the user. Select "No" when the event is assessed as
+  non-malicious. If "No" is selected, the description field is hidden." (The "max. 255 characters" of 1.7 is gone; the
+  description has no stated maximum.) Here: `suspected_malicious` is `enum` ['Yes', 'Unknown', 'No'], exactly these
+  strings (a free text such as "Yes - stolen credentials", accepted under 1.6 and 1.7, is refused with the reason); the
+  description is the field `suspected_malicious_description` (row i31, the stage cells of i31, text without maximum).
+  With "Yes" it is required (absent: the notice is incomplete and names it in `missing_required`); with "Unknown" it is
+  optional; with "No", or with no choice in this payload, it is refused ("shown only when suspected_malicious is one of
+  ['Yes', 'Unknown']"). At 72 h it is copied from the previous stage like i31 ("By default copied from previous step, or
+  updated"), except when this payload gives another choice than the previous stage: then the earlier description is not
+  copied (with "No" it would be refused; with "Yes" a new description is needed).
+- Rows v26, v26a, i37, i38: the meaning gains "All computations and sorting performed by SRP will always take in
+  account UTC format." No rule changes: dates are kept with their offset and deadlines are computed in UTC, as under 1.7
+  (see "Dates and time zones").
+- Row 7a: the meaning gains "Field locked for editing after the first submission." No rule changes: 7a is a field of the
+  early warning only (N/A at 72 h and at the final report) since 21/10/2026.
 
 What changed from 20261112 to 20261130 (measured row by row on the two snapshots by `scripts/srp_glossary.py check`;
 same rows, same order, same stage cells, no notes outside the table):
@@ -76,7 +100,7 @@ were "Required" in every earlier version, and the glossary spells the conditiona
 information available". A cell text not in this table is not guessed: the derivation test fails on it, and so does
 the drift check (`scripts/srp_glossary.py check`).
 
-## Dates and time zones (glossary `enisa_srp_glossary_20261130`)
+## Dates and time zones (glossaries `enisa_srp_glossary_20261130`, `enisa_srp_glossary_20261223`)
 
 The portal reads the date fields in "the timezone derived from settings", the reporter's portal settings. ENISA's
 "SRP – AR User Manual" version 1.4 (November 2026, 57 pages, linked from the manual's page "Last updated: 17 November
@@ -105,25 +129,28 @@ reading those glossaries had, frozen with the notices recorded under them: an of
 RFC 3339 are taken or refused as `datetime.fromisoformat` of the running Python does (a notice that uses one of them can
 be verified on one Python version and refused on another; RFC 3339 values are read alike everywhere).
 
-## Notice rules `srp-notice/2` (glossaries `enisa_srp_glossary_20261112`, `enisa_srp_glossary_20261130`)
+## Notice rules `srp-notice/2` (glossaries `enisa_srp_glossary_20261112`, `enisa_srp_glossary_20261130`, `enisa_srp_glossary_20261223`)
 
 ENISA's FAQ (copy of 2026-11-12, sha256 dbe1d7d0…49cf8c): "The fields displayed and their requirements may differ depending on the notification
 type and reporting stage." N/A is read as: the portal does not take the field at that stage, so a payload that
 carries it does not describe what the portal will hold. The glossary of 21/10/2026 predates the platform upgrade of
 04/11/2026, after which ENISA's SRP page says that "the documentation available on this site is currently being updated";
 on 30/11/2026 the same page dates an upgrade "to version 1.4" to 17 November 2026 and carries the same sentence, three
-days after the glossary of 27/11/2026:
+days after the glossary of 27/11/2026; on 23/12/2026 it dates an upgrade "to version 1.6" to 15 December 2026, six days
+before the glossary of 21/12/2026, with the same sentence:
 the rules follow the published glossary, and the weekly drift check reports the next one. The rules, each a refusal with a reason (the notice is not
 built, `cra notice` exits 1 and writes nothing):
 
 1. **Unknown field.** A key of `fields` or of `previous_fields` that is not a field of the stream under the recorded
    glossary is refused. An old label (e.g. "End of support indicator") or a field of the other stream is unknown.
 2. **Field not at this stage.** A field whose cell is N/A at this stage and that is present in `fields` is refused
-   ("not a field of this stage under enisa_srp_glossary_20261130"). The fields entered at an earlier stage go in
+   ("not a field of this stage under enisa_srp_glossary_20261223"). The fields entered at an earlier stage go in
    `previous_fields`, not in `fields`. N/A fields are never copied forward.
 3. **Condition not met.** v22 (`corrective_available_date`) at the early warning or at 72 h without v17
    (`user_measures`) in `fields` or `previous_fields`; v29 (`pec_delay_reason`) or v30 (`further_information_cdac`) at 72 h
-   without a non-empty v28 (`particular_exceptional_circumstances`) in `fields`: refused.
+   without a non-empty v28 (`particular_exceptional_circumstances`) in `fields`: refused. Under
+   `enisa_srp_glossary_20261223`, `suspected_malicious_description` (i31) in `fields` when `suspected_malicious` in
+   `fields` (after the copy from the previous stage) is not "Yes" or "Unknown": refused.
 4. **Not the manufacturer's field.** Row 41 "CSIRT Note" is "entered by the designated CSIRT": a notice built by the
    manufacturer's representative that carries `csirt_note` is refused. The field stays in the schema (rows map 1:1).
 5. **Type.** text and datetime fields are JSON strings; `list` and `enum-list` fields are lists of strings; an `enum`
@@ -226,7 +253,11 @@ At `intermediate` and `users_informed` every pair goes to `fields` (rule 9). `un
 itself is kept. Glossary by instant: a filing whose `filed_at` is before 2026-10-21T00:00:00Z (publication of the
 glossary 1.6) is refused — the earlier glossaries are not mapped for import; from 2026-10-21T00:00:00Z it is judged
 under `enisa_srp_glossary_20261112`, from 2026-11-27T00:00:00Z (the date of the page 1.7) under
-`enisa_srp_glossary_20261130`. The boundary is the day printed on the page, read as 00:00 UTC (the page gives no hour).
+`enisa_srp_glossary_20261130`, from 2026-12-21T00:00:00Z (the date of the page 1.8) under `enisa_srp_glossary_20261223`.
+sbomify has no field for the description of i31: a filing of 1.8 whose `suspected_unlawful` is "Yes" is imported as an
+incomplete notice (`suspected_malicious_description` missing), and one whose value is not exactly "Yes", "Unknown" or
+"No" is refused. Whether the portal upgraded on 15/12/2026 took the choice of i31 before the glossary 1.8 is not known
+here: a filing of 15-20/12/2026 is judged under 1.7. The boundary is the day printed on the page, read as 00:00 UTC (the page gives no hour).
 ENISA's SRP page dates a platform upgrade to 17/11/2026, ten days earlier; whether the portal took "Already exists" from
 that day is not known here, so a filing of 17-26/11/2026 that carries it is refused under 1.6, with the reason.
 
@@ -274,7 +305,7 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 
 <!-- tables: generated by scripts/gen_srp_fields.py from omega_cra_evol/srp_notice.py; tests/test_srp_glossary_16.py checks them -->
 
-## Tables of `enisa_srp_glossary_20261130` (Version 1.7. Last update: 27 November 2026; rules srp-notice/2)
+## Tables of `enisa_srp_glossary_20261223` (Version 1.8. Last update: 21 December 2026; rules srp-notice/2)
 
 ### Common fields (19)
 
@@ -318,11 +349,12 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 | v29 | `pec_delay_reason` | - | O | - | enum-list ['no_other_member_state', 'contrary_to_essential_interests', 'imminent_high_risk'] — notification: only with `particular_exceptional_circumstances` |
 | v30 | `further_information_cdac` | - | O | - | text (max 800) — notification: only with `particular_exceptional_circumstances` |
 
-### Severe incident (9)
+### Severe incident (10)
 
 | row | field | EW 24h | N 72h | FR | format |
 |---|---|---|---|---|---|
-| i31 | `suspected_malicious` | R | C | - | text (max 255) |
+| i31 | `suspected_malicious` | R | C | - | enum ['Yes', 'Unknown', 'No'] |
+| i31 | `suspected_malicious_description` | R | C | - | text (no maximum in the glossary) — shown by `suspected_malicious`: required when Yes, optional when Unknown; refused with any other choice or none |
 | i32 | `incident_nature` | O | R | - | text (max 4000) |
 | i33 | `mitigation_measures` | O | O | R | text (max 4000) |
 | i34 | `severity_description` | O | O | R | text (max 4000) |
@@ -339,7 +371,7 @@ PEC options (rows v28/v29, Art. 16(2) third subparagraph): `no_other_member_stat
 | 40 | `ar_note` | O | O | O | text (no maximum in the glossary) |
 | 41 | `csirt_note` | O | O | O | text (no maximum in the glossary) — entered by the CSIRT: refused in a notice |
 
-`enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October 2026; rules srp-notice/2) is `enisa_srp_glossary_20261130` with row 13 `mitigating_measure_expected_shortly` enum ['Yes', 'No'] and the date fields (v22, v26, v26a, i37, i38) in format datetime-utc.
+`enisa_srp_glossary_20261130` (Version 1.7. Last update: 27 November 2026; rules srp-notice/2) is `enisa_srp_glossary_20261223` with row i31 `suspected_malicious` text (max 255) and without `suspected_malicious_description`. `enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October 2026; rules srp-notice/2) is `enisa_srp_glossary_20261130` with row 13 `mitigating_measure_expected_shortly` enum ['Yes', 'No'] and the date fields (v22, v26, v26a, i37, i38) in format datetime-utc.
 
 ## Tables of `enisa_srp_glossary_20260929` (Version 1.3. Last update: 25 September 2026; rules srp-notice/1)
 

@@ -2,12 +2,13 @@
 """Art. 14 notifications aligned with the ENISA Single Reporting Platform (SRP) data model.
 
 Source of the field inventory: ENISA, "CRA SRP Glossary" (enisa.europa.eu/topics/product-security/
-single-reporting-platform-srp/cra-srp-glossary2). Current: page "Version 1.7. Last update: 27 November 2026", read
-30/11/2026, 43 numbered fields — 21 common, 13 for an actively exploited vulnerability (AEV), 9 for a severe incident —
+single-reporting-platform-srp/cra-srp-glossary2). Current: page "Version 1.8. Last update: 21 December 2026", read
+23/12/2026, 43 numbered fields — 21 common, 13 for an actively exploited vulnerability (AEV), 9 for a severe incident
+(row i31 is two fields: the choice and the description it shows) —
 each with its stage (EW = early warning 24 h, N72 = notification 72 h, FR = final report) and its cell (required,
 optional, required-if-available, copied from the previous step, N/A, optional under a condition). The earlier glossaries
 (snapshots of 15/09/2026 and 29/09/2026) stay available with the rules they had (`srp-notice/1`), and so does the page
-"Version 1.6" (snapshot of 12/11/2026, `srp-notice/2`): a notice records the
+"Version 1.6" (snapshot of 12/11/2026, `srp-notice/2`) and the page "Version 1.7" (snapshot of 30/11/2026): a notice records the
 glossary it was built under (`glossary_version`) and is checked under that one. Rules: spec/SRP_FIELDS.md.
 
 What this module does: builds a stage payload in the SRP vocabulary, refuses what the recorded glossary does not
@@ -186,6 +187,30 @@ _INCIDENT_20261130 = {k: _dt(v) for k, v in _INCIDENT_20261112.items()}
 _TRAILING_20261130 = _TRAILING_20261112
 _DATETIME_FORMATS = ("datetime-utc", "datetime")   # both parsed by parse_utc: an offset is required, any offset is accepted
 
+# ── glossary 20261223 (page "Version 1.8. Last update: 21 December 2026"), rules srp-notice/2: the tables of 20261130
+# with one change of format, measured on the two snapshots: i31 is "Select one: Yes/Unknown/No" (it was "Free text"
+# since 21/10/2026), and the choice shows a description: "Yes" a mandatory one, "Unknown" an optional one, "No" none
+# ("the description field is hidden"). The glossary gives the description no row of its own and no maximum: here it is
+# the field suspected_malicious_description, row i31, with the stage cells of i31; "shown_by" names the choice that
+# shows it and, per value, whether it is then required (R) or optional (O); any other value, or no choice, hides it.
+# The other changes of 1.8 are texts (7a, v26, v26a, i37, i38) and change no rule here.
+I31_DESCRIPTION = "suspected_malicious_description"
+_INCIDENT_20261223: Dict[str, Dict[str, Any]] = {}
+for _k, _v in _INCIDENT_20261130.items():
+    if _k == "suspected_malicious":
+        _INCIDENT_20261223[_k] = _f("i31", "RC-", "enum", enum=["Yes", "Unknown", "No"])
+        _INCIDENT_20261223[I31_DESCRIPTION] = _f("i31", "RC-", "text", shown_by={"field": _k, "values": {"Yes": "R", "Unknown": "O"}})
+    else:
+        _INCIDENT_20261223[_k] = _v
+del _k, _v
+
+
+def _shown(spec: Dict[str, Any], fields: Dict[str, Any]) -> Optional[str]:
+    """For a field with "shown_by": "R" or "O" when the governing choice in `fields` shows it, None when it is hidden."""
+    sb = spec["shown_by"]
+    v = fields.get(sb["field"])
+    return sb["values"].get(v) if type(v) is str else None
+
 
 def check_datetime(spec: Dict[str, Any], v: str) -> None:
     """A date value under its glossary. `datetime` (20261130 on) is closed: RFC 3339 with its offset
@@ -210,6 +235,9 @@ _SOURCE_20261112 = ("ENISA CRA SRP Glossary (43 fields; page \"Version 1.6. Last
 _SOURCE_20261130 = ("ENISA CRA SRP Glossary (43 fields; page \"Version 1.7. Last update: 27 November 2026\"), read 2026-11-30 — "
                     "snapshot vendored in spec/sources/enisa_srp_glossary_20261130.json; per-stage codes derived from it by "
                     "tests/test_srp_glossary_17.py")
+_SOURCE_20261223 = ("ENISA CRA SRP Glossary (43 fields; page \"Version 1.8. Last update: 21 December 2026\"), read 2026-12-23 — "
+                    "snapshot vendored in spec/sources/enisa_srp_glossary_20261223.json; per-stage codes derived from it by "
+                    "tests/test_srp_glossary_18.py")
 
 # glossary_version -> tables, rules and the source line. Order of "groups" = order of the rows in the glossary table.
 GLOSSARIES: Dict[str, Dict[str, Any]] = {
@@ -221,8 +249,10 @@ GLOSSARIES: Dict[str, Dict[str, Any]] = {
                                     "groups": [("Both", _COMMON_20261112), ("AEV", _VULN_20261112), ("SI", _INCIDENT_20261112), ("Both", _TRAILING_20261112)]},
     "enisa_srp_glossary_20261130": {"rules": "srp-notice/2", "source": _SOURCE_20261130, "page": "Version 1.7. Last update: 27 November 2026",
                                     "groups": [("Both", _COMMON_20261130), ("AEV", _VULN_20261130), ("SI", _INCIDENT_20261130), ("Both", _TRAILING_20261130)]},
+    "enisa_srp_glossary_20261223": {"rules": "srp-notice/2", "source": _SOURCE_20261223, "page": "Version 1.8. Last update: 21 December 2026",
+                                    "groups": [("Both", _COMMON_20261130), ("AEV", _VULN_20261130), ("SI", _INCIDENT_20261223), ("Both", _TRAILING_20261130)]},
 }
-CURRENT_GLOSSARY = "enisa_srp_glossary_20261130"
+CURRENT_GLOSSARY = "enisa_srp_glossary_20261223"
 # the exact glossary_source strings of the drop files written before glossary_version existed (schema cra-srp/1)
 LEGACY_SOURCES = {_SOURCE_20260915_SHORT: "enisa_srp_glossary_20260915", _SOURCE_20260915: "enisa_srp_glossary_20260915",
                   _SOURCE_20260929: "enisa_srp_glossary_20260929"}
@@ -230,7 +260,7 @@ LEGACY_SOURCES = {_SOURCE_20260915_SHORT: "enisa_srp_glossary_20260915", _SOURCE
 # the current tables under their historical names (common = rows 1-18 + 7a + 40/41)
 COMMON_FIELDS: Dict[str, Dict[str, Any]] = {**_COMMON_20261130, **_TRAILING_20261130}
 VULN_FIELDS = _VULN_20261130
-INCIDENT_FIELDS = _INCIDENT_20261130
+INCIDENT_FIELDS = _INCIDENT_20261223
 
 PEC_OPTIONS = {   # Art. 16(2) third subparagraph, as listed in the glossary rows v28/v29 (checkbox options)
     "no_other_member_state": "actively exploited, and according to the information available in no other Member State than the one of the coordinating CSIRT",
@@ -239,7 +269,7 @@ PEC_OPTIONS = {   # Art. 16(2) third subparagraph, as listed in the glossary row
 }
 STAGE_CODES = {"R": "required at this stage", "O": "optional", "A": "required if such information is available",
                "C": "carried forward from the previous stage (copied by default, may be updated)", "-": "not at this stage"}
-SRP_GLOSSARY_SOURCE = _SOURCE_20261130
+SRP_GLOSSARY_SOURCE = _SOURCE_20261223
 
 
 def glossary(version: str = CURRENT_GLOSSARY) -> Dict[str, Any]:
@@ -313,8 +343,13 @@ class SRPNotice:
             check_source_filing(self.source, self.filing, self.stream, self.glossary_version)
         if self.previous_fields and not r9:
             # "By default copied from previous step[, or updated]": copy what this payload does not carry. N/A is never copied.
+            # A field with "shown_by" is not copied when this payload changes the choice that shows it (glossary 1.8, i31).
+            own = dict(self.fields)
             for k, spec in sch.items():
                 if spec["stages"][self.stage] == "C" and not _present(self.fields.get(k)) and _present(self.previous_fields.get(k)):
+                    sb = spec.get("shown_by")
+                    if sb and _present(own.get(sb["field"])) and own.get(sb["field"]) != self.previous_fields.get(sb["field"]):
+                        continue
                     self.fields[k] = self.previous_fields[k]
         try:
             uuid.UUID(str(self.notice_id))
@@ -340,6 +375,10 @@ class SRPNotice:
                     if not have:
                         raise ValueError(f"{k} (row {spec['glossary_row']}): optional at stage {self.stage} only when {need} "
                                          f"(row {sch[need]['glossary_row']}) is present")
+                if spec.get("shown_by") and _shown(spec, self.fields) is None:
+                    sb = spec["shown_by"]
+                    raise ValueError(f"{k} (row {spec['glossary_row']}): shown only when {sb['field']} is one of {list(sb['values'])} "
+                                     f"(glossary: any other choice hides it); {sb['field']} is {self.fields.get(sb['field'])!r}")
         aw_spec = sch["awareness_datetime_utc"]
         if not r9 and aw_spec["stages"][self.stage] == "R" and not _present(self.fields.get("awareness_datetime_utc")):
             raise ValueError(f"awareness_datetime_utc is required at stage {self.stage}")
@@ -380,7 +419,8 @@ class SRPNotice:
         earlier = STAGES[:STAGES.index(self.stage)]
         def needed(spec):
             code = spec["stages"].get(self.stage)
-            return code == "R" or (code == "C" and any(spec["stages"].get(s0) == "R" for s0 in earlier))
+            base = code == "R" or (code == "C" and any(spec["stages"].get(s0) == "R" for s0 in earlier))
+            return base and (_shown(spec, self.fields) == "R" if spec.get("shown_by") else True)
         return [k for k, spec in schema(self.stream, self.glossary_version).items() if needed(spec) and not _present(self.fields.get(k))]
 
     def complete(self) -> Optional[bool]:

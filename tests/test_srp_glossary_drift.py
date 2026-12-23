@@ -1,8 +1,8 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
 """scripts/srp_glossary.py: the extractor reproduces the vendored snapshot from the saved page byte for byte, and the drift
 check exits 0 on the same glossary, 1 with a readable diff on any change, 2 when there is no glossary to read. The saved
-pages are ENISA's CRA SRP Glossary of 21/10/2026 as fetched on 12/11/2026 and of 27/11/2026 as fetched on 30/11/2026
-(tests/fixtures/enisa/, reproduction authorised with acknowledgement of the source)."""
+pages are ENISA's CRA SRP Glossary of 21/10/2026 as fetched on 12/11/2026, of 27/11/2026 as fetched on 30/11/2026 and of
+21/12/2026 as fetched on 23/12/2026 (tests/fixtures/enisa/, reproduction authorised with acknowledgement of the source)."""
 import hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
@@ -10,15 +10,16 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 import srp_glossary                                                                 # noqa: E402
 
 SRC = os.path.join(ROOT, "spec", "sources")
-HTML = os.path.join(ROOT, "tests", "fixtures", "enisa", "enisa_srp_glossary_20261130.html")   # the current page (1.7)
-GCUR = "enisa_srp_glossary_20261130"
+HTML = os.path.join(ROOT, "tests", "fixtures", "enisa", "enisa_srp_glossary_20261223.html")   # the current page (1.8)
+GCUR = "enisa_srp_glossary_20261223"
 
 
 class TestExtractor(unittest.TestCase):
     def test_extractor_reproduces_the_vendored_snapshot_byte_for_byte(self):
         for name, sha, version in (
                 ("enisa_srp_glossary_20261112", "fb24151b894277d03cc3c745b6d5c29c57de72cbfc7e9b1b356f6af4bc2fbc33", "Version 1.6. Last update: 21 October 2026"),
-                (GCUR, "6ef37c1ce3fb009c8bb7916fee7c22184877b7035ee47c1176b004aced8ee69a", "Version 1.7. Last update: 27 November 2026")):
+                ("enisa_srp_glossary_20261130", "6ef37c1ce3fb009c8bb7916fee7c22184877b7035ee47c1176b004aced8ee69a", "Version 1.7. Last update: 27 November 2026"),
+                (GCUR, "8b03097c47e07d31db0a4e7e92e7626593e1c8bbe5a41b7e1615483f95e71bf5", "Version 1.8. Last update: 21 December 2026")):
             with open(os.path.join(ROOT, "tests", "fixtures", "enisa", name + ".html"), "rb") as f:
                 raw = f.read()
             self.assertEqual(hashlib.sha256(raw).hexdigest(), sha)

@@ -27,6 +27,10 @@ def _fmt(spec):
     notes = []
     for stage, need in sorted(spec.get("when", {}).items()):
         notes.append(f"{stage}: only with `{need}`")
+    sb = spec.get("shown_by")
+    if sb:
+        notes.append(f"shown by `{sb['field']}`: " + ", ".join(f"{'required' if c == 'R' else 'optional'} when {v}" for v, c in sb["values"].items())
+                     + "; refused with any other choice or none")
     if spec.get("entered_by"):
         notes.append(f"entered by the {spec['entered_by']}: refused in a notice")
     return out + (f" — {'; '.join(notes)}" if notes else "")
@@ -48,9 +52,12 @@ def tables() -> str:
         for scope, t in g["groups"]:
             parts.append(f"### {TITLES[scope]} ({len(t)})\n\n{_table(t)}")
         if v == CURRENT_GLOSSARY:
-            parts.append("`enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October 2026; rules srp-notice/2) is "
-                         "`enisa_srp_glossary_20261130` with row 13 `mitigating_measure_expected_shortly` enum ['Yes', 'No'] "
-                         "and the date fields (v22, v26, v26a, i37, i38) in format datetime-utc.")
+            parts.append("`enisa_srp_glossary_20261130` (Version 1.7. Last update: 27 November 2026; rules srp-notice/2) is "
+                         "`enisa_srp_glossary_20261223` with row i31 `suspected_malicious` text (max 255) and without "
+                         "`suspected_malicious_description`. `enisa_srp_glossary_20261112` (Version 1.6. Last update: 21 October "
+                         "2026; rules srp-notice/2) is `enisa_srp_glossary_20261130` with row 13 "
+                         "`mitigating_measure_expected_shortly` enum ['Yes', 'No'] and the date fields (v22, v26, v26a, i37, i38) "
+                         "in format datetime-utc.")
     parts.append("`enisa_srp_glossary_20260915` is `enisa_srp_glossary_20260929` without row v26a "
                  "(`vulnerability_occurred_datetime_utc`).")
     return "\n\n".join(parts)

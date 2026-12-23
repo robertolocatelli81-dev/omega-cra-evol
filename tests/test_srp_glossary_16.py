@@ -19,7 +19,8 @@ import gen_srp_fields                                                           
 SRC = os.path.join(ROOT, "spec", "sources")
 LEGACY = os.path.join(ROOT, "tests", "fixtures", "srp_legacy_060")
 G16, G0929, G0915 = "enisa_srp_glossary_20261112", "enisa_srp_glossary_20260929", "enisa_srp_glossary_20260915"
-G17 = "enisa_srp_glossary_20261130"   # current since 30/11/2026: the srp-notice/2 rules below run under it (same stage cells as G16)
+G17 = "enisa_srp_glossary_20261130"   # current from 30/11/2026 to 23/12/2026 (same stage cells as G16)
+G18 = "enisa_srp_glossary_20261223"   # current since 23/12/2026: the srp-notice/2 rules below run under it (same stage cells; i31 an enum)
 ROW = re.compile(r"[vi]?\d+[a-z]?\.")
 # every glossary cell text met so far -> (code, condition). A text not listed is not guessed: the derivation fails.
 CELL = {"Required": ("R", None), "Mandatory": ("R", None), "Optional": ("O", None), "N/A": ("-", None),
@@ -53,7 +54,14 @@ def derive(snapshot, version):
     """The module's tables for `version` must be the snapshot's, row by row: number, order, scope, stage codes,
     conditions, and (srp-notice/2) the maximum lengths the glossary states and the i31 format."""
     rows = [r for r in snapshot["rows"] if len(r) >= 10 and ROW.match(r[0])]
-    ours = [(scope, k, s) for scope, t in GLOSSARIES[version]["groups"] for k, s in t.items()]
+    # a field shown by another field's choice (glossary 1.8, i31's description) has no row of its own: it has its row and cells
+    ours = [(scope, k, s) for scope, t in GLOSSARIES[version]["groups"] for k, s in t.items() if not s.get("shown_by")]
+    for _, t in GLOSSARIES[version]["groups"]:
+        for k, s in t.items():
+            if s.get("shown_by"):
+                g = t[s["shown_by"]["field"]]
+                assert (s["glossary_row"], s["stages"]) == (g["glossary_row"], g["stages"]), k
+                assert set(s["shown_by"]["values"]) < set(g["enum"]) and set(s["shown_by"]["values"].values()) <= {"R", "O"}, k
     assert len(rows) == len(ours), (len(rows), len(ours))
     for r, (scope, k, s) in zip(rows, ours):
         assert s["glossary_row"] + "." == r[0], (s["glossary_row"], r[0])
@@ -75,8 +83,9 @@ class TestDerivation(unittest.TestCase):
         self.assertEqual(derive(_load(G16), G16), 43)
         self.assertEqual(derive(_load(G0929), G0929), 40)
         self.assertEqual(derive(_load(G0915), G0915), 39)
-        self.assertEqual(len(schema("vulnerability")), 34); self.assertEqual(len(schema("incident")), 30)
-        self.assertEqual(CURRENT_GLOSSARY, G17)
+        self.assertEqual(len(schema("vulnerability")), 34); self.assertEqual(len(schema("incident")), 31)   # + i31's description
+        self.assertEqual(len(schema("incident", G17)), 30)
+        self.assertEqual(CURRENT_GLOSSARY, G18)
 
     def test_positive_controls(self):
         with self.assertRaises(AssertionError):                    # the old snapshot against the new tables
@@ -111,7 +120,7 @@ class TestSnapshotAndDocument(unittest.TestCase):
         with open(os.path.join(ROOT, "spec", "SRP_FIELDS.md"), encoding="utf-8") as f:
             doc = f.read()
         self.assertEqual(gen_srp_fields.render(doc), doc)
-        self.assertIn('"glossary_version": "enisa_srp_glossary_20261130"', doc)
+        self.assertIn('"glossary_version": "enisa_srp_glossary_20261223"', doc)
         broken = doc.replace("| v21 | `general_information` | O | R | - |", "| v21 | `general_information` | O | O | - |")
         self.assertNotEqual(broken, doc); self.assertNotEqual(gen_srp_fields.render(broken), broken)   # positive control
 
@@ -125,7 +134,7 @@ class TestRulesV2(unittest.TestCase):
         for (stream, stage), f in MINIMAL.items():
             n = self.build(stream, stage, f)
             self.assertTrue(n.complete(), (stream, stage, n.missing()))
-            self.assertEqual(n.glossary_version, G17); self.assertEqual(n.payload()["glossary_version"], G17)
+            self.assertEqual(n.glossary_version, G18); self.assertEqual(n.payload()["glossary_version"], G18)
 
     def test_every_na_field_present_is_refused_and_absent_is_accepted(self):
         n = 0
@@ -142,7 +151,7 @@ class TestRulesV2(unittest.TestCase):
                 for empty in (None, "") if spec["format"] not in ("list", "enum-list") else (None, []):
                     self.build(stream, stage, {**f, k: empty})     # absent = accepted
                 n += 1
-        self.assertEqual(n, 86)                                    # = the N/A cells of the snapshot over both streams (counted apart)
+        self.assertEqual(n, 87)                                    # = the N/A cells of the snapshot over both streams (counted apart), + i31's description at FR
 
     def test_every_required_field_missing_is_reported_and_never_complete(self):
         n = 0
@@ -234,10 +243,11 @@ class TestRulesV2(unittest.TestCase):
         old = SRPNotice("incident", "notification", {**EW_I, **N72_I}, glossary_version=G0929)
         self.assertIn("incident_datetime_utc", old.missing())                     # positive control: R at 72 h before
 
-    def test_i31_is_free_text_now_and_an_enum_before(self):
-        self.build("incident", "early_warning", {**EW_I, "suspected_malicious": "Yes - credential stuffing seen in the logs"})
-        with self.assertRaises(ValueError):
-            self.build("incident", "early_warning", {**EW_I, "suspected_malicious": "x" * 256})
+    def test_i31_is_free_text_under_1_6_and_1_7_and_an_enum_before(self):
+        for g in (G16, G17):          # 1.8 (23/12/2026): an enum again, tests/test_srp_glossary_18.py
+            self.build("incident", "early_warning", {**EW_I, "suspected_malicious": "Yes - credential stuffing seen in the logs"}, glossary_version=g)
+            with self.assertRaises(ValueError):
+                self.build("incident", "early_warning", {**EW_I, "suspected_malicious": "x" * 256}, glossary_version=g)
         with self.assertRaises(ValueError):
             SRPNotice("incident", "early_warning", {**EW_I, "suspected_malicious": "Yes - credential stuffing"}, glossary_version=G0929)
 
@@ -252,7 +262,7 @@ class TestRulesV2(unittest.TestCase):
             lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "p", "1")
             lk.record_vulnerability(VulnerabilityRecord("p", "CVE-2026-0001", True, AW))
             e = lk.record_notice(self.build("vulnerability", "notification", N72_V))
-            self.assertEqual(len(e["data"]["bound_vuln_records"]), 1); self.assertEqual(e["data"]["glossary_version"], G17)
+            self.assertEqual(len(e["data"]["bound_vuln_records"]), 1); self.assertEqual(e["data"]["glossary_version"], G18)
             with self.assertRaisesRegex(ValueError, "differs from the recorded awareness"):
                 lk.record_notice(self.build("vulnerability", "notification", N72_V, previous={**EW_V, "awareness_datetime_utc": "2026-10-31T00:00:00Z"}))
         finally:
@@ -298,7 +308,7 @@ class TestCheckNotice(unittest.TestCase):
             self.assertEqual(_cli("check-notice", p, "--ledger", led)[0], 0)
         with open(n72, encoding="utf-8") as f:
             pay = json.load(f)
-        self.assertEqual(pay["schema"], "cra-srp/2"); self.assertEqual(pay["glossary_version"], G17); self.assertEqual(pay["previous_fields"], EW_V)
+        self.assertEqual(pay["schema"], "cra-srp/2"); self.assertEqual(pay["glossary_version"], G18); self.assertEqual(pay["previous_fields"], EW_V)
         for mutate in (lambda q: q["fields"].update(general_information="other"), lambda q: q.update(glossary_version=G0929),
                        lambda q: q.update(extra=1), lambda q: q.pop("previous_fields"), lambda q: q.update(complete=False),
                        lambda q: q["fields"].update(title="t"), lambda q: q.update(previous_fields=None),

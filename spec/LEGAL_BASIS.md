@@ -252,3 +252,24 @@ The weekly drift check went red on 30/11/2026.
   states nothing otherwise; the vendored page and snapshot are acknowledged in `THIRD_PARTY_NOTICES.md`. (ENISA's pages
   carry a per-fetch nonce: the hash of a page names our fetch and can be recomputed only on a vendored copy.)
 - Not re-read on 30/11/2026: the Regulation and the Commission acts (last read 17-18/11/2026).
+
+Re-check of 23/12/2026 (what changed: the glossary, the format of row i31; nothing in the obligations).
+The weekly drift check went red (run 50830303490).
+- CRA SRP Glossary page "Version 1.8. Last update: 21 December 2026", fetched 2026-12-23T05:24:16Z (HTTP 200, 67 207
+  bytes, sha256 8b03097c47e07d31db0a4e7e92e7626593e1c8bbe5a41b7e1615483f95e71bf5), extracted with `scripts/srp_glossary.py`
+  (positive control: on the page of 30/11/2026 it reproduces `spec/sources/enisa_srp_glossary_20261130.json` byte for
+  byte) into `spec/sources/enisa_srp_glossary_20261223.json`: 49 rows, 43 numbered fields, same rows and stage cells as
+  1.7, no notes after the table. 8 differences with the version line: i31 "Expected format" "Free text" → "Select one:
+  Yes/Unknown/No" and its guidance (a description shown by "Yes", mandatory, and by "Unknown", optional; hidden by
+  "No"); the meaning of v26, v26a, i37 and i38 gains "All computations and sorting performed by SRP will always take in
+  account UTC format."; that of 7a "Field locked for editing after the first submission." Field by field in
+  `spec/SRP_FIELDS.md`.
+- ENISA SRP page (fetched 2026-12-23T05:31:39Z, same address as on 30/11/2026): "On 15 December 2026, the CRA SRP was
+  upgraded to version 1.6. The documentation available on this site is currently being updated to reflect the
+  changes."
+- ENISA Legal Notice (fetched 2026-12-23T05:23:30Z, sha256 125a1bb0ebc80668651007a51b5b795aa8740f55194b967383efe83d21c69422),
+  §1.2, same text as on 30/11/2026: "Reproduction of ENISA material published on this website is authorized, provided
+  the source is acknowledged, unless it is stated otherwise." The glossary page states nothing otherwise (its footer:
+  "© 2026 by the European Union Agency for Cybersecurity", with a link to the Legal Notice); the vendored page and
+  snapshot are acknowledged in `THIRD_PARTY_NOTICES.md`.
+- Not re-read on 23/12/2026: the FAQ, the AR guidance pages, the AR User Manual, the Regulation and the Commission acts.

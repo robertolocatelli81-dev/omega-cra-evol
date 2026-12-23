@@ -46,8 +46,9 @@ MAX_SOURCE_BYTES = 4 * 1024 * 1024
 SBOMIFY_STAGES = ("early_warning", "notification", "intermediate", "final_report", "users_informed")
 ABSENT_AT_SOURCE = ["1", "4", "7a", "41"]          # 1 = the report's kind, 4 system-generated, 7a new in 1.6, 41 the CSIRT's
 # glossary by the filing instant: a filing before the publication of the glossary 1.6 is refused (not mapped for import);
-# from the date of the page 1.7 (27/11/2026) a filing is judged under it
-GLOSSARY_FROM = (("2026-10-21T00:00:00Z", "enisa_srp_glossary_20261112"), ("2026-11-27T00:00:00Z", "enisa_srp_glossary_20261130"))
+# from the date of the page 1.7 (27/11/2026) a filing is judged under it, from that of the page 1.8 (21/12/2026) under 1.8
+GLOSSARY_FROM = (("2026-10-21T00:00:00Z", "enisa_srp_glossary_20261112"), ("2026-11-27T00:00:00Z", "enisa_srp_glossary_20261130"),
+                 ("2026-12-21T00:00:00Z", "enisa_srp_glossary_20261223"))
 DATE_IDS = ("aware_at", "occurred_at", "measure_available_at")
 PEC_IDS = ("pec", "pec_delay_reason")
 NO_OPTION = ("", "None", "No", "Not applicable", "N/A")   # exactly these: no option ticked

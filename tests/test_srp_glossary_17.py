@@ -14,10 +14,9 @@ sys.path.insert(0, os.path.join(ROOT, "scripts"))
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 from omega_cra_evol.notice_check import check_notice                                  # noqa: E402
 from datetime import datetime, timezone                                              # noqa: E402
-from omega_cra_evol import srp_notice                                                # noqa: E402
 from omega_cra_evol.vuln import parse_utc                                            # noqa: E402
 from omega_cra_evol.sbomify_import import _check_value, glossary_for                 # noqa: E402
-from omega_cra_evol.srp_notice import CURRENT_GLOSSARY, GLOSSARIES, DryRunDrop, SRPNotice, schema   # noqa: E402
+from omega_cra_evol.srp_notice import GLOSSARIES, DryRunDrop, SRPNotice, schema   # noqa: E402
 import srp_glossary                                                                 # noqa: E402
 from test_srp_glossary_16 import EW_I, EW_V, FR_I, FR_V, N72_I, N72_V, ROW, _load, derive   # noqa: E402
 
@@ -48,7 +47,6 @@ def derive_values(snapshot, version):
 
 class TestDerivation(unittest.TestCase):
     def test_tables_values_and_formats_are_the_snapshot_s(self):
-        self.assertEqual(CURRENT_GLOSSARY, G17)
         self.assertEqual(derive(_load(G17), G17), 43)
         self.assertEqual(derive_values(_load(G17), G17), 9)      # rows 1, 8, 11, 13 and v22, v26, v26a, i37, i38
         self.assertEqual(derive_values(_load(G16), G16), 9)
@@ -87,7 +85,7 @@ class TestNotices(unittest.TestCase):
 
     def test_already_exists_is_taken_under_1_7_only(self):
         for stream, f in (("vulnerability", EW_V), ("incident", EW_I)):
-            n = SRPNotice(stream, "early_warning", {**f, "mitigating_measure_expected_shortly": "Already exists"})
+            n = SRPNotice(stream, "early_warning", {**f, "mitigating_measure_expected_shortly": "Already exists"}, glossary_version=G17)
             self.assertTrue(n.complete()); self.assertEqual(n.glossary_version, G17)
             p = os.path.join(self.d, DryRunDrop(self.d).prepare(n)["drop_file"])
             r = check_notice(p)
@@ -96,7 +94,7 @@ class TestNotices(unittest.TestCase):
                 SRPNotice(stream, "early_warning", {**f, "mitigating_measure_expected_shortly": "Already exists"}, glossary_version=G16)
             for bad in ("already exists", "Already Exists", "Already exists ", "Unknown"):
                 with self.assertRaisesRegex(ValueError, "not in"):
-                    SRPNotice(stream, "early_warning", {**f, "mitigating_measure_expected_shortly": bad})
+                    SRPNotice(stream, "early_warning", {**f, "mitigating_measure_expected_shortly": bad}, glossary_version=G17)
 
     def test_dates_keep_their_offset_and_deadlines_are_utc(self):
         n = SRPNotice("vulnerability", "early_warning", {**EW_V, "awareness_datetime_utc": "2026-11-01T09:00:00+01:00"})
@@ -193,16 +191,14 @@ class TestClosedDates(unittest.TestCase):
         with self.assertRaises(ValueError):       # under 1.7 the closed grammar, there too
             SRPNotice("incident", "final_report", dict(FR_I), previous_fields={**EW_I, **N72_I, "incident_datetime_utc": "2026-10-31T23:00:00+0530"})
 
-    def test_the_names_of_the_current_tables_and_the_source_line(self):
+    def test_the_tables_and_the_source_line_of_1_7(self):
+        # current from 30/11/2026 to 23/12/2026; the current tables under their historical names: tests/test_srp_glossary_18.py
         common, vuln, incident, trailing = (t for _, t in GLOSSARIES[G17]["groups"])
-        self.assertEqual(srp_notice.COMMON_FIELDS, {**common, **trailing})
-        self.assertIs(srp_notice.VULN_FIELDS, vuln); self.assertIs(srp_notice.INCIDENT_FIELDS, incident)
-        self.assertEqual(srp_notice.COMMON_FIELDS["mitigating_measure_expected_shortly"]["enum"], ["Yes", "No", "Already exists"])
-        self.assertEqual(srp_notice.VULN_FIELDS["awareness_datetime_utc"]["format"], "datetime")
-        self.assertEqual(srp_notice.INCIDENT_FIELDS["incident_datetime_utc"]["format"], "datetime")
+        self.assertEqual(common["mitigating_measure_expected_shortly"]["enum"], ["Yes", "No", "Already exists"])
+        self.assertEqual(vuln["awareness_datetime_utc"]["format"], "datetime")
+        self.assertEqual(incident["incident_datetime_utc"]["format"], "datetime")
         src = GLOSSARIES[G17]["source"]
-        self.assertEqual(srp_notice.SRP_GLOSSARY_SOURCE, src)
-        self.assertEqual(SRPNotice("vulnerability", "early_warning", dict(EW_V)).payload()["glossary_source"], src)
+        self.assertEqual(SRPNotice("vulnerability", "early_warning", dict(EW_V), glossary_version=G17).payload()["glossary_source"], src)
         for part in ('page "Version 1.7. Last update: 27 November 2026"', "read 2026-11-30", "spec/sources/" + G17 + ".json", "tests/test_srp_glossary_17.py"):
             self.assertIn(part, src)
         self.assertNotEqual(src, GLOSSARIES[G16]["source"])
@@ -216,7 +212,6 @@ class TestDrift(unittest.TestCase):
         return srp_glossary.check(html, os.path.join(SRC, snapshot + ".json"), out=out), out.getvalue()
 
     def test_0_on_the_new_snapshot_1_on_the_old_one(self):
-        self.assertEqual(srp_glossary.newest_snapshot(), os.path.join(SRC, G17 + ".json"))
         rc, out = self.check(G17)
         self.assertEqual(rc, 0, out); self.assertIn("identical: 49 rows, 43 numbered fields", out)
         rc, out = self.check(G16)                                  # positive control: the red run of 30/11/2026

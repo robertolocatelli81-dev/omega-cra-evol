@@ -103,7 +103,8 @@ PAGE = {"enisa_srp_glossary_20260915.json": ("Version 1.3. Last update: 10 Septe
         "enisa_srp_glossary_20260929.json": ("Version 1.3. Last update: 25 September 2026", _FOOTNOTES_13),
         "enisa_srp_glossary_20261010.json": ("Version 1.4. Last update: 01 October 2026", _FOOTNOTES_13),
         "enisa_srp_glossary_20261112.json": ("Version 1.6. Last update: 21 October 2026", ""),
-        "enisa_srp_glossary_20261130.json": ("Version 1.7. Last update: 27 November 2026", "")}
+        "enisa_srp_glossary_20261130.json": ("Version 1.7. Last update: 27 November 2026", ""),
+        "enisa_srp_glossary_20261223.json": ("Version 1.8. Last update: 21 December 2026", "")}
 
 
 def page_notes(html: str) -> Optional[str]:
