@@ -11,8 +11,10 @@
   `"glossary_version": "enisa_srp_glossary_20261223"`; notices recorded under 1.7 and 1.6 are still checked under theirs.
 - **i31 takes "Yes", "Unknown" or "No", and nothing else.** "Expected format" passes from "Free text" to "Select one:
   Yes/Unknown/No": `suspected_malicious` is `enum` ['Yes', 'Unknown', 'No'], exact strings; any other value (a free
-  text, another case, white space around it, a look-alike letter) or JSON type is refused with the reason, in a notice
-  and in the sbomify import.
+  text, another case, white space around it, a look-alike letter) or JSON type is refused with the reason, in the
+  `fields` of a notice and in the sbomify import. In `previous_fields`, the earlier payload as given, the value is
+  checked for its JSON type, and against the three strings when it is copied at 72 h: an early warning recorded under
+  1.7 with a free text is followed under 1.8 by a notification that gives the choice.
 - **The description i31 shows.** "If "Yes" is selected, a mandatory description free-text field is displayed […]. If
   "Unknown" is selected, an optional description free-text field is displayed […]. If "No" is selected, the description
   field is hidden." The glossary gives it no row and no maximum: it is the new field `suspected_malicious_description`
@@ -26,18 +28,26 @@
   7a gains "Field locked for editing after the first submission." (7a is an early-warning field only since 21/10/2026).
 - **sbomify import:** a filing from 2026-12-21T00:00:00Z on is judged under 1.8, before it under 1.7. sbomify has no
   field for the description: a filing of 1.8 whose `suspected_unlawful` is "Yes" imports as an incomplete notice; one
-  whose value is not exactly one of the three is refused. ENISA's SRP page dates a platform upgrade "to version 1.6" to
+  whose value is not exactly one of the three is refused (so is the 72 h filing of 21/12/2026 or later whose snapshot
+  still holds the free text of an early warning of 1.7, with the value named). ENISA's SRP page dates a platform upgrade "to version 1.6" to
   15/12/2026; what the portal took between that day and 21/12/2026 is not known here.
-- **LEGAL_BASIS:** re-check of 23/12/2026 (glossary page, SRP page, ENISA Legal Notice §1.2 re-read, same text);
-  THIRD_PARTY_NOTICES: the new page and snapshot, ENISA's terms.
-- **Tests:** `tests/test_srp_glossary_18.py` (10 tests; 9 fail on the code before this change, c4f5f67, measured; the
-  tenth checks the measured diff of the two snapshots): the tables and the values of every "Select one" row derived from
+- **LEGAL_BASIS:** re-check of 23/12/2026 (glossary page, SRP page, ENISA Legal Notice §1.2 re-read, same text; the
+  FAQ, the AR guidance pages and the AR User Manual 1.6 of 15/12/2026, whose picture of the form still shows i31 as a
+  free text: the choice is stated by the glossary only; the corrigenda R(05) to R(08) of Regulation (EU) 2024/2847, one
+  language each, none English, listed); THIRD_PARTY_NOTICES: the new page and snapshot, ENISA's terms.
+- **Tests:** `tests/test_srp_glossary_18.py` (10 tests; 9 fail on the code before this change, c4f5f67, with the
+  snapshot and the page of this change in place, measured; the tenth checks the measured diff of the two snapshots;
+  with the test file alone all ten fail): the tables and the values of every "Select one" row derived from
   the snapshot, with positive controls; 31 values outside the three and 7 other JSON types refused (24 of those texts
   taken under 1.7, the positive control); the description over every choice x presence, at 72 h and at the final
   report; a round trip under 1.8 and a notice of 1.7 still verified under 1.7; sbomify by instant; drift check 0 on the
   new page and 1, in 8 places, against the snapshot of 30/11/2026. 11 mutants of the new lines of `srp_notice.py`: 10
   killed; the eleventh (`str(v)` for the choice) is equivalent, a JSON value other than a string never spells "Yes" or
-  "Unknown". The tests of 1.6 and 1.7 that named the current glossary pin theirs.
+  "Unknown". In review, 37 mutants of the lines added in `srp_notice.py`, `sbomify_import.py`, the two scripts,
+  `action.yml` and `__init__.py`: 32 killed by the suite; 4 change no verdict over 8 856 generated notices (choice x
+  description x key order x stage x previous payload; a mutant known to differ does); one was alive, a description
+  written before a choice that is a list or an object raised TypeError instead of the refusal, and a test now kills it.
+  The tests of 1.6 and 1.7 that named the current glossary pin theirs.
 - **Version.** 0.16.0 in `pyproject.toml`, `omega_cra_evol/__init__.py` and `action.yml` (its default image and usage
   line). The README install lines and `CITATION.cff` still name 0.15.0, the last release, until 0.16.0 is tagged and
   released.

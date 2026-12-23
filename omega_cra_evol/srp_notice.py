@@ -433,7 +433,7 @@ class SRPNotice:
         """None = undetermined (never invented): the incident final report runs one calendar month from the
         SUBMISSION of the incident notification (Art. 14(4)(c)) — that instant lives in the vulnerability record
         (`notification_sent_utc`), not in this payload. At 72 h the awareness instant comes from previous_fields when
-        this payload does not carry it (glossaries 20261112 and 20261130: it is an early-warning field only)."""
+        this payload does not carry it (glossaries 20261112, 20261130 and 20261223: it is an early-warning field only)."""
         if self.stage in RULE9_STAGES:
             return None                # rule 9
         aw0 = self.case_value("awareness_datetime_utc")

@@ -44,7 +44,11 @@ What changed from 20261130 to 20261223 (measured row by row on the two snapshots
   optional; with "No", or with no choice in this payload, it is refused ("shown only when suspected_malicious is one of
   ['Yes', 'Unknown']"). At 72 h it is copied from the previous stage like i31 ("By default copied from previous step, or
   updated"), except when this payload gives another choice than the previous stage: then the earlier description is not
-  copied (with "No" it would be refused; with "Yes" a new description is needed).
+  copied (with "No" it would be refused; with "Yes" a new description is needed). `previous_fields` is the earlier
+  payload as given: there the value of i31 is checked for its JSON type only, and against the three strings when it is
+  copied into `fields` (72 h, no choice in this payload). So an early warning recorded under 1.7 with a free text is
+  followed under 1.8 by a 72 h notification that gives the choice (and, with "Yes", the description); without a choice
+  of its own that notification is refused, with the value named.
 - Rows v26, v26a, i37, i38: the meaning gains "All computations and sorting performed by SRP will always take in
   account UTC format." No rule changes: dates are kept with their offset and deadlines are computed in UTC, as under 1.7
   (see "Dates and time zones").
@@ -109,7 +113,8 @@ the automatic set based on your location and save. This way, the time zone will 
 location." The zone is a setting of each user and may follow the user's location; this tool cannot read it. (The manual
 version 1.1 of September, 55 pages, which the SRP page still linked on 30/11/2026, has no "time zone", "timezone" or
 "UTC"; nor have the AR guidance pages on registration, notification submission and interface functions, "Last updated:
-12 September 2026".) So a date field (format `datetime`: v22, v26, v26a, i37, i38) is an instant written in RFC 3339
+12 September 2026". The manual "V1.6", "December 2026", 61 pages, linked from the manual's page "Last updated: 15
+December 2026 - version 1.6" and read 23/12/2026, carries the same two sentences.) So a date field (format `datetime`: v22, v26, v26a, i37, i38) is an instant written in RFC 3339
 with its offset: `YYYY-MM-DDThh:mm:ss`, an optional fraction of seconds, then `Z` or `±hh:mm` (any offset up to
 ±23:59), an instant that exists, kept in the payload exactly as written. Anything else is refused: a value without an
 offset, as under every earlier glossary (it would be read in a zone the tool does not know, and the legal clock would

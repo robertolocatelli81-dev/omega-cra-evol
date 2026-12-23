@@ -272,4 +272,25 @@ The weekly drift check went red (run 50830303490).
   the source is acknowledged, unless it is stated otherwise." The glossary page states nothing otherwise (its footer:
   "© 2026 by the European Union Agency for Cybersecurity", with a link to the Legal Notice); the vendored page and
   snapshot are acknowledged in `THIRD_PARTY_NOTICES.md`.
-- Not re-read on 23/12/2026: the FAQ, the AR guidance pages, the AR User Manual, the Regulation and the Commission acts.
+- The SRP page adds: "the most accurate remains always the FAQ and the AR User Manual". Both read on 23/12/2026
+  (06:00–06:15 UTC). FAQ: "Updated: 17 November 2026", the date it had on 30/11/2026; the word "suspected" is not in it. AR
+  guidance pages (registration, notification submission, interface functions): "Last updated: 12 September 2026".
+  AR User Manual: its page reads "Last updated: 15 December 2026 - version 1.6"; the file "SRP - User Manual - ARs
+  v1.6.pdf" (61 pages, sha256 8723ffd58c3c8dbb5b58e9c496073da3996f92a8d0606ee14ed56d01b75be6ed; cover "V1.6", "December
+  2026", most page headers "Version: 1.3") has no text on row i31, and its picture of the early-warning form of a severe
+  incident (page numbered 44) still shows "Incident is suspected by unlawful or malicious acts" as a free-text area
+  "(max 255 characters)", the form of the glossaries 1.6 and 1.7. So on 23/12/2026 the choice "Yes/Unknown/No" and its
+  description are stated by the glossary of 21/12/2026 only; the manual of 15/12/2026 does not show them. This tool
+  follows the glossary, the newer document and the one that defines the fields (`spec/SRP_FIELDS.md`: "the rules follow
+  the published glossary"); the weekly drift check reads the glossary only.
+- Regulation (EU) 2024/2847 in CELLAR (SPARQL endpoint of the Publications Office, 23/12/2026), as on 18/11/2026: one
+  amending act (Regulation (EU) 2025/327), one consolidated version (`02024R2847-20241120`), one proposal recorded as
+  proposing to amend it (`52026PC0590`, not law, not read here). Corrigenda: R(01) to R(08). R(05) to R(08) exist in
+  one language each and have no English version; they were not listed in the re-check of 17/11/2026, which searched
+  English titles. Read on 23/12/2026 (sha256, first 16 hex digits): R(05), OJ L 2026/90148, 23.2.2026, Slovak
+  (`a46e6b111fa2bbcf`): Art. 14(6), 16(2), 16(6); R(06), OJ L 2026/90243, 25.3.2026, French (`1a10095a1d834a6c`): Annex
+  III, point 6; R(07), OJ L 2026/90667, 6.8.2026, German (`1759825386d9392f`): Art. 7(2)(b), 13(15), 17(1), 55(4),
+  Annex VIII, Part III, point 3.2; R(08), OJ L 2026/90847, 9.10.2026, Slovenian (`be5f65b6c30536cb`): Art. 3(17),
+  14(7) third subparagraph, point (c), the titles of Art. 21 and 22. They correct the wording of those language
+  versions; the English text quoted here is not touched.
+- Not re-read on 23/12/2026: the English text of the Regulation and the Commission acts (last read 17-18/11/2026).

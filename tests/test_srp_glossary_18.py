@@ -141,6 +141,9 @@ class TestI31(unittest.TestCase):
         for v in (1, ["d"], {"d": 1}, True):
             with self.assertRaisesRegex(ValueError, "JSON type"):
                 SRPNotice("incident", "early_warning", ew(**{I31: "Yes", DESC: v}))
+        for bad in (["Yes"], {"v": "Yes"}, 1, True):                 # the description written before a choice that is no string: a refusal, not a crash
+            with self.assertRaises(ValueError, msg=repr(bad)):
+                SRPNotice("incident", "early_warning", {DESC: "d", **EW, I31: bad})
         SRPNotice("incident", "early_warning", ew(**{I31: "Yes", DESC: "x" * 10000}))   # no maximum in the glossary
         with self.assertRaisesRegex(ValueError, "not a field of stage final_report"):    # N/A at the final report, like i31
             SRPNotice("incident", "final_report", {**FR_I, DESC: "d"}, previous_fields={**EW_I, **N72_I})
@@ -168,6 +171,12 @@ class TestI31(unittest.TestCase):
             SRPNotice("incident", "notification", {**N72_I, I31: "No", DESC: "d"}, previous_fields=prev)
         with self.assertRaisesRegex(ValueError, "not in"):            # a free text of 1.7 carried into a 72 h notice of 1.8
             SRPNotice("incident", "notification", dict(N72_I), previous_fields=ew(**{I31: "Yes - stolen credentials"}))
+        free = ew(**{I31: "Yes - stolen credentials"})               # previous_fields is the earlier payload as given (here one of 1.7):
+        n = SRPNotice("incident", "notification", {**N72_I, I31: "Yes", DESC: "stolen credentials"}, previous_fields=free)
+        self.assertEqual((n.missing(), n.previous_fields[I31]), ([], "Yes - stolen credentials"))   # the choice given now is the one judged
+        SRPNotice("incident", "final_report", dict(FR_I), previous_fields={**free, **N72_I})        # i31 is not copied at the final report
+        with self.assertRaisesRegex(ValueError, "previous_fields: suspected_malicious: JSON type"):  # its JSON type is checked all the same
+            SRPNotice("incident", "final_report", dict(FR_I), previous_fields={**EW, I31: ["Yes"], **N72_I})
 
 
 class TestNotices(unittest.TestCase):
