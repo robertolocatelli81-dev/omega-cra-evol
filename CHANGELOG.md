@@ -49,8 +49,7 @@
   written before a choice that is a list or an object raised TypeError instead of the refusal, and a test now kills it.
   The tests of 1.6 and 1.7 that named the current glossary pin theirs.
 - **Version.** 0.16.0 in `pyproject.toml`, `omega_cra_evol/__init__.py` and `action.yml` (its default image and usage
-  line). The README install lines and `CITATION.cff` still name 0.15.0, the last release, until 0.16.0 is tagged and
-  released.
+  line), the README and `CITATION.cff`.
 
 ## 0.15.0 — 2026-12-19 — security: no MD5 or SHA-1 in the TSA chain or in the token's signature, openssl never from the current folder; a post-quantum signature for the long-term seal
 
