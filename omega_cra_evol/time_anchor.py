@@ -25,12 +25,14 @@ import re
 import shutil
 import subprocess  # nosec B404 - openssl only, fixed arguments, no shell
 import tempfile
-from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Union
+from datetime import datetime, timezone
+from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
-from ._nucleo.openssl import weak_token_signature
+from ._nucleo.openssl import (LOOSE, admitted_certificates, path_key_problem, token_with_admitted_certificates,
+                              weak_token_signature)
 from ._nucleo.programs import which_absolute
 from .kms import _SECRET_ENV
-from .longterm import ANCHOR, LongTermEvidence
+from .longterm import ANCHOR, LongTermEvidence, _canon
 from .rfc3161_token import (OID_SHA256, OID_SHA3_256, TokenRefused, _children, _oid, gen_time_seconds,
                             rfc3161_tstinfo, timestamp_token_der)
 
@@ -117,7 +119,7 @@ def _is_certificate_der(der: bytes) -> bool:
 
 
 def _openssl_exe() -> Optional[str]:
-    """openssl from PATH, never from the current folder: omega-nucleo-comune's `which_absolute` (v0.5.0, copied in
+    """openssl from PATH, never from the current folder: omega-nucleo-comune's `which_absolute` (copied in
     _nucleo/). On Windows shutil.which looks in the current folder before PATH, and on every system an empty or relative
     PATH entry is the current folder: an openssl placed where a check runs would be the one that answers it. None when
     there is none on an absolute folder of PATH."""
@@ -287,16 +289,47 @@ def _signer_infos(token_der: bytes) -> List[tuple]:
     return _items(sd[-1][1])
 
 
-def _weak_signer_digest(token_der: bytes) -> Optional[str]:
-    """spec §5 step 7 (0.15.0): why the token's own signature is not taken, or None. The rule is omega-nucleo-comune's
-    `weak_token_signature` (rule 5, v0.5.0, copied unmodified in _nucleo/): a SignerInfo whose digestAlgorithm is not one
-    of its SIGNER_DIGESTS (MD2, MD4, MD5 and SHA-1 are named), or is not read, is a reason. It reads a TimeStampResp: the
-    token is given inside one with status granted (RFC 3161 §2.4.2), which it does not look at. An empty token would make
-    a reply without a token, which the rule leaves to its status: it is a reason here"""
-    token_der = bytes(token_der)
-    why = (weak_token_signature(_tlv(0x30, _tlv(0x30, b"\x02\x01\x00") + token_der)) if token_der
+def _check_day() -> str:
+    """the day of the check, "YYYY-MM-DD" in UTC (spec §5, "The day")"""
+    return datetime.now(timezone.utc).strftime("%Y-%m-%d")
+
+
+def _reply_of(token_der: bytes) -> bytes:
+    """the token inside a TimeStampResp of status granted (RFC 3161 §2.4.2), the form omega-nucleo-comune's rules read"""
+    return _tlv(0x30, _tlv(0x30, b"\x02\x01\x00") + bytes(token_der))
+
+
+def _weak_signer_digest(token_der: bytes, at: Optional[str] = None) -> Optional[str]:
+    """spec §5 step 7 (0.15.0): why the token's own signature is not taken on the day `at` (the day of the check when
+    None), or None. The rule is omega-nucleo-comune's `weak_token_signature` (rule 5, copied unmodified in _nucleo/): a
+    SignerInfo whose digestAlgorithm is not one of its SIGNER_DIGESTS (MD2, MD4, MD5 and SHA-1 are named), is not admitted
+    on that day (0.17.0), or is not read, is a reason. An empty token would make a reply without a token, which the rule
+    leaves to its status: it is a reason here"""
+    why = (weak_token_signature(_reply_of(token_der), at=at or _check_day()) if token_der
            else "the token's SignerInfo is not read")
     return None if why is None else why + ": not taken since 0.15.0"
+
+
+def _admitted_pins(pins: bytes, day: str, path: str, timeout: float) -> Tuple[bytes, List[str]]:
+    """spec §5 step 8 (0.17.0), rule 6 of omega-nucleo-comune: the pinned certificates whose key is admitted on `day`, and the
+    reasons of the others. `pins` as given when every key is admitted; b"" when nothing can be given in a filtered form.
+    `path`: a file that holds `pins`"""
+    kept, left = admitted_certificates(pins, at=day)
+    if "not_read" not in left and (kept or not left):
+        return kept if left else pins, left
+    # a block the core does not read, or a file that is not certificates alone: the certificates are those openssl reads
+    # in it, and none when it cannot load one of its blocks
+    p = _openssl(["crl2pkcs7", "-nocrl", "-certfile", path, "-outform", "DER"], timeout)
+    ders = _token_certificates(p.stdout or b"") if p.returncode == 0 else []
+    if not ders:
+        return b"", ["not_read"]
+    bad = [path_key_problem([c], at=day) for c in ders]
+    left = [b[0] for b in bad if b]
+    if not left:
+        return pins, []
+    # a TRUSTED CERTIFICATE can carry a refusal (openssl x509 -addreject): a subset would drop it
+    good = [] if b"-----BEGIN TRUSTED CERTIFICATE-----" in pins else [c for c, b in zip(ders, bad) if not b]
+    return b"".join(_pem(c) for c in good), left
 
 
 def _signer_named_by_key_id(token_der: bytes) -> bool:
@@ -468,13 +501,13 @@ def _signer_certificate_absent(token_der: bytes, pins_pem: bytes) -> bool:
 
 
 def _key_id_anchor(token_der: bytes, signer_der: bytes, pins_pem: bytes, at: int, tmp: str,
-                   timeout: float = 30.0) -> Optional[str]:
+                   timeout: float = 30.0, usable: Optional[List[bytes]] = None) -> Optional[str]:
     """spec §5 step 8 for a signer named by subjectKeyIdentifier, and (0.13.0) for any signer whose signing-certificate
     attribute lists more than one ESSCertID: None when the token is established under the pinned certificates, else why
     not. One SignerInfo with signed attributes; (a) ESS signing-certificate attribute(s): the first ESSCertID is the
     signer certificate, the ones after it limit the token's certificates the path may use, (b) the
     `tsa` field, (c) openssl verify with the timestampsign purpose, the chain to a pinned certificate and the validity
-    at genTime, no system store."""
+    at genTime, no system store. `usable` (0.17.0): the certificates of the token (c) may use (None: all of them)."""
     try:
         sis = _signer_infos(token_der)
         if len(sis) != 1 or sis[0][0] != 0x30:
@@ -545,10 +578,11 @@ def _key_id_anchor(token_der: bytes, signer_der: bytes, pins_pem: bytes, at: int
     # (c) chain, purpose, validity at genTime: the OpenSSL chain building of ts -verify, no system store
     sp, cp, up = (os.path.join(tmp, n) for n in ("ski_signer.pem", "ski_pinned.pem", "ski_untrusted.pem"))
     for path, data in ((sp, _pem(signer_der)), (cp, pins_pem),
-                       (up, pins_pem + b"".join(_pem(c) for c in token_certs if allowed is None or c in allowed))):
+                       (up, pins_pem + b"".join(_pem(c) for c in token_certs if (allowed is None or c in allowed)
+                                                  and (usable is None or c in usable)))):
         with open(path, "wb") as f:
             f.write(data)
-    p = _openssl(["verify", "-auth_level", "1", "-purpose", "timestampsign", "-partial_chain", "-attime", str(at), "-CAfile", cp,
+    p = _openssl(["verify", *LOOSE, "-purpose", "timestampsign", "-partial_chain", "-attime", str(at), "-CAfile", cp,
                   "-no-CApath", "-no-CAstore", "-untrusted", up, sp], timeout)
     err = (p.stderr or b"") + (p.stdout or b"")
     if p.returncode != 0:
@@ -578,12 +612,13 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
     `tsa_certs`: the TSA certificate(s) the verifier pins (the TSA's certificate or a CA above it)."""
     pins = _pins_pem(tsa_certs)
     log: List[Dict[str, Any]] = []
+    proofs: Dict[Tuple[str, str], List[str]] = {}
 
-    def no(reason: str, detail: Optional[str] = None) -> bool:
-        log.append({"ok": False, "reason": reason, "detail": detail})
-        return False
-
-    def fn(rec: Dict[str, Any]) -> bool:
+    def check(rec: Dict[str, Any], day: str, log: List[Dict[str, Any]]) -> Optional[bool]:
+        """steps 1 to 9 on `day`; None, instead of False, when only the day refuses: on an earlier one it could pass"""
+        def no(reason: str, detail: Optional[str] = None) -> bool:
+            log.append({"ok": False, "reason": reason, "detail": detail})
+            return False
         i = next((k for k, r in enumerate(lte.records) if r is rec), None)
         if i is None:
             return no("record_not_in_chain")
@@ -638,9 +673,10 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
                                           "token nor pinned (pin the TSA certificate; ETSI EN 319 102-1 §5.2.3.3)"})
                     return False
                 return no("signature_invalid", err.decode("utf-8", "replace").strip()[-200:])
-            weak = _weak_signer_digest(der)   # §5 step 7 (0.15.0): a signature openssl verified, not made over SHA-2 or SHA-3
+            weak = _weak_signer_digest(der, day)   # §5 step 7 (0.15.0): a signature openssl verified, not made over SHA-2 or SHA-3
             if weak is not None:
-                return no("signature_invalid", weak)
+                no("signature_invalid", weak)
+                return None if _weak_signer_digest(der, "1970-01-01") is None else False
             at = int(gen_time_seconds(gen))
             # §5 step 8: subjectKeyIdentifier, which openssl ts cannot read; more than one ESSCertID (0.13.0), where
             # openssl ts asks every ESSCertID to be in the chain it built, which RFC 2634 §5.4 / RFC 5035 do not ask
@@ -649,20 +685,32 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
             if len(signer) != 1 or not _is_certificate_der(signer[0]):
                 return no("not_issued_by_pinned_tsa", f"signer certificate not read ({len(signer)} written by openssl)")
             one_by_one = _signer_named_by_key_id(der) or _ess_lists_more_than_one(der)
+            # §5 step 8 (0.17.0), rule 6 of omega-nucleo-comune: openssl gets only certificates whose key is admitted on
+            # `day` (level 2 of openssl takes secp256k1, level 1 RSA of 1024 bits too)
+            kept = token_with_admitted_certificates(_reply_of(der), at=day)
+            if kept is None:
+                return no("not_issued_by_pinned_tsa", "the certificates of the token are not read")
+            good, left = _admitted_pins(pins, day, cp, timeout)
+            weak_signer = path_key_problem([signer[0]], at=day)   # the key-id form gives openssl the signer by itself
+            left += kept[1] + ([weak_signer[0]] if weak_signer else [])
+            if kept[1]:
+                with open(tp, "wb") as f:
+                    f.write(timestamp_token_der(kept[0]))
+            usable = _token_certificates(timestamp_token_der(kept[0]))
             first, gp = None, os.path.join(d, "pins_given.pem")
             with open(gp, "wb") as f:
-                f.write(pins)
+                f.write(good)
             # `openssl verify` exits 1 when it cannot load -CAfile; 0 and 2 are its answers
-            for some in _pin_sets(pins, signer[0], lambda: _openssl(["verify", "-partial_chain", "-CAfile", gp, gp],
-                                                                    timeout).returncode in (0, 2)):
+            for some in _pin_sets(good, signer[0], lambda: _openssl(["verify", "-partial_chain", "-CAfile", gp, gp],
+                                                                    timeout).returncode in (0, 2)) if good and not weak_signer else ():
                 if one_by_one:
-                    why = _key_id_anchor(der, signer[0], some, at, d, timeout)
+                    why = _key_id_anchor(der, signer[0], some, at, d, timeout, usable)
                 else:
                     with open(cp, "wb") as f:
                         f.write(some)
-                    # -auth_level 1: no link of the chain signed with MD5 or SHA-1 (spec §5 step 8, 0.15.0)
-                    # -propquery "": OpenSSL 1.1.1 accepts SHA-1 at level 1 and does not know this option
-                    p = _openssl(["ts", "-verify", "-auth_level", "1", "-propquery", "", "-token_in", "-in", tp, "-digest",
+                    # LOOSE is -auth_level 1 -propquery "": no link of the chain signed with MD5 or SHA-1 (spec §5 step 8,
+                    # 0.15.0); OpenSSL 1.1.1 accepts SHA-1 at level 1 and does not know the second option
+                    p = _openssl(["ts", "-verify", *LOOSE, "-token_in", "-in", tp, "-digest",
                                   hashed.hex(), "-CAfile", cp, "-untrusted", cp, "-partial_chain", "-attime", str(at)], timeout)
                     ok = p.returncode == 0 and b"Verification: OK" in (p.stdout or b"").splitlines()
                     why = None if ok else (p.stderr or b"").decode("utf-8", "replace").strip()[-200:]
@@ -670,13 +718,43 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
                     break
                 first = why if first is None else first
             else:
-                return no("not_issued_by_pinned_tsa", first)
+                if left:
+                    first = "%skey not admitted on %s: %s" % (first + "; left out, " if first else "", day, ", ".join(sorted(set(left))))
+                no("not_issued_by_pinned_tsa", first)
+                return None if left and set(left) == {"weak_key"} else False
         finally:
             shutil.rmtree(d, ignore_errors=True)
         if rec.get("token_sha3") != hashlib.sha3_256(tok.encode("ascii")).hexdigest():   # NEMESIS 15/11/2026: the
             return no("token_sha3_mismatch", str(rec.get("token_sha3"))[:80])          # derived field must agree
         log.append({"ok": True, "reason": None, "detail": gen})
         return True
+
+    def proof_day(i: int, today: str) -> str:
+        """spec §5, "The day" (0.17.0): the day record `i` is judged on when the day of the check refuses it. The next record
+        of the chain stamps this one with its token: when that record is attested, on its own day, its genTime is a proof
+        of existence. Judged once for the chain, from the last record down"""
+        key = (today, hashlib.sha256(_canon([lte.evidence_digest, lte.records]).encode()).hexdigest())
+        if key not in proofs:
+            days = [today]
+            for r in reversed(lte.records[1:]):
+                out: List[Dict[str, Any]] = []
+                gen = str(out[-1]["detail"]) if isinstance(r, dict) and check(r, days[-1], out) else None
+                days.append(today if gen is None else min(today, max("%s-%s-%s" % (gen[:4], gen[4:6], gen[6:8]), "1970-01-01")))
+            proofs.clear()
+            proofs[key] = days[::-1]
+        return proofs[key][i]
+
+    def fn(rec: Dict[str, Any]) -> bool:
+        today = _check_day()
+        mine: List[Dict[str, Any]] = []
+        ok = check(rec, today, mine)
+        if ok is None:
+            day = proof_day(next(k for k, r in enumerate(lte.records) if r is rec), today)
+            if day < today:
+                mine = []
+                ok = check(rec, day, mine)
+        log.extend(mine)
+        return ok is True
 
     setattr(fn, "log", log)   # the closed reason of every answer, in order
     return fn

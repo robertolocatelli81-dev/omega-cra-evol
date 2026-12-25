@@ -261,7 +261,8 @@ Every subcommand has `--help`. `cra verify` gives one authenticity verdict (`tru
   token. An RFC 3161 token of a seal must stamp that seal record (`cra seal --print-imprint`; the digest, the chain
   before it and the record's own fields, `spec/TIME_ANCHOR.md`) and gives the record its time; it is verified —
   signature, binding, time, TSA, with the signer named either way RFC 5652 allows — only against a TSA certificate you pin (`cra seal --tsa-cert`, or
-  `cra verify-seal --tsa-cert` later, or `omega_cra_evol.time_anchor.make_timestamp_trust_fn`); without a pin `temporal_trust` stays ASSUMED. Revocation of
+  `cra verify-seal --tsa-cert` later, or `omega_cra_evol.time_anchor.make_timestamp_trust_fn`); without a pin `temporal_trust` stays ASSUMED. Every key of
+  the TSA's path must be admitted on the day of the check (RSA of 1024 bits and secp256k1 are not; RSA below 3000 bits until the end of 2028). Revocation of
   the TSA certificate is not checked. OpenTimestamps tokens are stored after a shape check and not verified.
 - **Verifiers:** the JavaScript, Go and Rust verifiers and cryptovalid's are by the same author as this tool; they are
   separate implementations of a written profile, not separate parties.

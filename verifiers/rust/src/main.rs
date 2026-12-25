@@ -186,17 +186,15 @@ fn ed_ok(pub_hex: &str, msg: &[u8], sig_hex: &str) -> bool {
     if !is_hex64(pub_hex) || !is_hex_n(sig_hex, 128) { return false; }   // lower-case hex of exact length, as the profile writes it
     let (Some(p), Some(s)) = (unhex(pub_hex), unhex(sig_hex)) else { return false };
     let (Ok(pb), Ok(sb)) = (<[u8; 32]>::try_from(p.as_slice()), <[u8; 64]>::try_from(s.as_slice())) else { return false };
-    if weak_ed25519(&pb) { return false; }
     let Ok(vk) = VerifyingKey::from_bytes(&pb) else { return false };
-    vk.verify(msg, &Signature::from_bytes(&sb)).is_ok()
-}
-// small-order / non-canonical Ed25519 keys: with the identity key R=identity, S=0 verifies on every message and OpenSSL accepts it (measured 25/09/2026); with any small-order key a signature on any message can be built by choosing R, measured 26/09/2026; same list in the JS/Go/Rust verifiers
-const WEAK_ED25519: [&str; 10] = ["0100000000000000000000000000000000000000000000000000000000000000", "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f", "0000000000000000000000000000000000000000000000000000000000000000", "0000000000000000000000000000000000000000000000000000000000000080", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85", "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa", "0100000000000000000000000000000000000000000000000000000000000080", "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"];
-fn weak_ed25519(pk: &[u8; 32]) -> bool {
-    let h: String = pk.iter().map(|b| format!("{:02x}", b)).collect();
-    if WEAK_ED25519.contains(&h.as_str()) { return true; }
-    if pk[31] & 0x7f != 0x7f || pk[0] < 0xed { return false; }
-    pk[1..31].iter().all(|&b| b == 0xff)
+    // 0.17.0, the rule of ed25519_order of omega-nucleo-comune (omega_cra_evol/_nucleo/), as in the other three: a key that
+    // is not in its one encoding (y >= p, x = 0 with the sign bit set: dalek reads both) or not in the subgroup of order L
+    // (is_weak: small order; is_torsion_free: mixed order too), and an R of small order (verify_strict); `verify` compares
+    // the 32 octets of R with the ones it computes, so an R in another encoding does not pass
+    let point = vk.to_edwards();
+    if point.compress().to_bytes() != pb || vk.is_weak() || !point.is_torsion_free() { return false; }
+    let sig = Signature::from_bytes(&sb);
+    vk.verify(msg, &sig).is_ok() && vk.verify_strict(msg, &sig).is_ok()
 }
 fn is_hex64(s: &str) -> bool {
     s.len() == 64 && s.chars().all(|c| c.is_ascii_hexdigit() && !c.is_ascii_uppercase())

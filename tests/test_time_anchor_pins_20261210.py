@@ -91,9 +91,11 @@ class PinsAndDigests(unittest.TestCase):
             self.check(a, [pins], True)
 
     def test_level_1_and_not_2(self):
-        """spec §5 step 8: level 1 refuses MD5 and SHA-1 and still takes an intermediate with a 1024-bit RSA key"""
+        """spec §5 step 8: the size of a key is judged by its rule 6 (0.17.0) and not by the level of openssl, which at 2
+        refuses the RSA key of 1920 bits the rule admits. Up to 0.16.0 the intermediate of 1024 bits was taken"""
         root = self.lab()
-        self.check(self.lab(intermediate=root, bits=1024), [root.ca], True)
+        self.check(self.lab(intermediate=root, bits=1920), [root.ca], True)
+        self.check(self.lab(intermediate=root, bits=1024), [root.ca], False)
 
     def test_both_the_exit_code_and_the_words(self):
         """`ts -verify` is an answer of yes only with exit 0 and its line Verification: OK"""
@@ -334,9 +336,13 @@ class PinsAndDigests(unittest.TestCase):
                              ("1.3.14.3.2.26", "SHA-1")):
             for tok in (token(si(alg(dotted))), token(si(alg(good)), si(alg(dotted))), token(si(alg(dotted)), si(alg(good)))):
                 self.assertIn(f"over {name} ", TA._weak_signer_digest(tok))
-        for dotted in ["2.16.840.1.101.3.4.2.%d" % n for n in range(1, 11)]:   # SHA-2 and SHA-3: the closed list
-            self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)))), dotted)
-            self.assertIsNone(TA._weak_signer_digest(token(si(alg(dotted)), si(alg(good)))), dotted)
+        for n in range(1, 11):   # SHA-2 and SHA-3: the closed list; 0.17.0: SHA-224 (4) has a day, SHA-512/224 and SHA3-224 none
+            dotted = "2.16.840.1.101.3.4.2.%d" % n
+            for tok in (token(si(alg(dotted))), token(si(alg(dotted)), si(alg(good)))):
+                self.assertEqual([TA._weak_signer_digest(tok, day) is None for day in ("2028-12-31", "2029-01-01")],
+                                 {4: [True, False], 5: [False] * 2, 7: [False] * 2}.get(n, [True] * 2), dotted)
+        with mock.patch.object(TA, "_check_day", return_value="2029-01-01"):   # no day given: the day of the check
+            self.assertIn("SHA-224", TA._weak_signer_digest(token(si(alg("2.16.840.1.101.3.4.2.4")))))
         self.assertEqual(len(SIGNER_DIGESTS), 10)
         bare = K.der(0x30, K.der(0x02, b"\x01") + K.der(0x30, b"") + alg("1.2.840.113549.2.5"))   # nothing after the digest
         self.assertIn("over MD5 ", TA._weak_signer_digest(token(bare)))

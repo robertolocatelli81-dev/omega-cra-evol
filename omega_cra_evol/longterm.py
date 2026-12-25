@@ -129,17 +129,17 @@ def _ed_sign(sk, msg: bytes) -> str:
 
 def _ed_verify(pub_hex: str, sig_hex: str, msg: bytes) -> Optional[bool]:
     """None: not checked here (spec/SEAL_ALGORITHMS.md §5)"""
-    from .signing import weak_ed25519_key
+    from .signing import _ed, ed25519_verify, weak_ed25519_key
     try:
         if not re.fullmatch(r"[0-9a-f]{64}", pub_hex) or not re.fullmatch(r"[0-9a-f]{128}", sig_hex):
             return False          # spec/SEAL_ALGORITHMS.md: lower-case hex, one spelling (0.15.0)
         if weak_ed25519_key(pub_hex):
             return False
         try:
-            from cryptography.hazmat.primitives.asymmetric import ed25519
+            _ed()
         except ImportError:
             return None
-        ed25519.Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub_hex)).verify(bytes.fromhex(sig_hex), msg)
+        ed25519_verify(bytes.fromhex(pub_hex), bytes.fromhex(sig_hex), msg)
         return True
     except Exception:  # noqa: BLE001 — any failure is one verdict
         return False

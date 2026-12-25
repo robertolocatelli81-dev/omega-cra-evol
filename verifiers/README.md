@@ -93,3 +93,10 @@ source document on `/dev/zero`, one byte over the bound for pack / sidecar / tip
 pack, a `ledger_file` with a NUL (malformed in the four). Hazard rows run with a 20 s timeout and RLIMIT_DATA 1.5 GB per child. Ablation (25/09/2026, each control removed alone, in each verifier): regular-file check (pre-open `stat` + `fstat`, removed together) → 13 cases red; `O_NONBLOCK` with the `stat` → 6; size bound → 4; presence rule → 6; fingerprint → 1; `assessed` → 1; NUL rule → 1. Removing only the `stat` or only the `fstat`, or only `O_NONBLOCK`, turns nothing red: they back each other up against a swap between check and open, which no case reproduces.
 The trust store (`--trust-store`) is parsed with the same strict rules and must be an object of strings; otherwise every verifier
 exits 2 with no verdict (a lax reader would take the last of two duplicate `signer_id` entries and answer `trusted-signed`).
+
+**Ed25519 (0.17.0, 25/12/2026).** The four apply one rule before and after their library: a key that RFC 8032 §5.1.3 does not
+decode, or of small or mixed order, is refused, and so is a signature whose R does not decode or is of small order. The
+libraries differ there: measured on 2026-12-25, OpenSSL 3.0.22 (`openssl pkeyutl`), and the four verifiers of 0.16.0, took signatures under the
+seven mixed-order forms of one key and one with R = the identity. `tests/test_ed25519_order_20261225.py` holds the cases;
+the CI runs it with the Go and Rust binaries. The Go and JavaScript arithmetic (`go/ed25519order.go`, the `ed*` functions of
+`js/cra-verify.mjs`) is omega-evidence's (same author, Apache-2.0); Rust uses `ed25519-dalek` and `curve25519-dalek`.

@@ -29,6 +29,7 @@ import re
 from . import composite
 from .ledger import UnreadableFile, parse_line, read_regular, _read_secret_file
 from .outputs import OutputNotWritten, write_file
+from ._nucleo import ed25519_order
 from ._nucleo.files import create_private, private_tmpdir
 
 HEX64_RE = re.compile(r"[0-9a-f]{64}")
@@ -36,7 +37,9 @@ HEX128_RE = re.compile(r"[0-9a-f]{128}")
 
 
 
-# small-order / non-canonical Ed25519 keys: with the identity key R=identity, S=0 verifies on every message and OpenSSL accepts it (measured 25/09/2026); with any small-order key a signature on any message can be built by choosing R, measured 26/09/2026; same list in the JS/Go/Rust verifiers
+# The 10 encodings of a point of small order: under the identity key R=identity, S=0 verifies on every message and OpenSSL
+# accepts it (measured 25/09/2026); under any small-order key a signature on any message can be built by choosing R
+# (26/09/2026). Kept for the code that imports it: since 0.17.0 the check is weak_ed25519_key, of which it is a subset
 WEAK_ED25519_KEYS = frozenset((
     "0100000000000000000000000000000000000000000000000000000000000000",
     "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f",
@@ -52,10 +55,20 @@ WEAK_ED25519_KEYS = frozenset((
 
 
 def weak_ed25519_key(pub_hex: str) -> bool:
-    """True for a small-order key or a non-canonical encoding (y >= p). `pub_hex` is lower-case hex of 64 characters."""
-    if pub_hex in WEAK_ED25519_KEYS:
-        return True
-    return (int.from_bytes(bytes.fromhex(pub_hex), "little") & ((1 << 255) - 1)) >= 2 ** 255 - 19
+    """True for a key that RFC 8032 does not decode (y >= p, x = 0 with the sign bit set, no point), of small order or
+    (0.17.0) of mixed order. `pub_hex` is lower-case hex of 64 characters. The rule is omega-nucleo-comune's
+    `ed25519_order.key_problem` (_nucleo/); the JS, Go and Rust verifiers apply the same one."""
+    return ed25519_order.key_problem(bytes.fromhex(pub_hex)) is not None
+
+
+def ed25519_verify(pub: bytes, sig: bytes, msg: bytes) -> None:
+    """Ed25519 under a key `weak_ed25519_key` has let through; an exception when the signature is not valid. 0.17.0: an R
+    that RFC 8032 does not decode or of small order is refused too, after the library so that a wrong signature costs no more"""
+    _ed()[1].from_public_bytes(pub).verify(sig, msg)
+    why = ed25519_order.r_problem(sig)
+    if why:
+        raise ValueError(why)
+
 
 def _hex_ok(v: Any, n: int) -> bool:
     """Signature/key hex as the profile writes it: lower-case, exactly n hex characters — `bytes.fromhex` would also
@@ -279,16 +292,15 @@ def verify_tip(tip: Dict[str, Any], trusted_pubkey_hex: str, entries: int, ledge
     if lk not in (None, "") and lk != trusted_pubkey_hex:   # "" = absent (cryptovalid profile, as Go/JS); a non-string never equals the key
         return {"ok": False, "error": "tip_invalid: tip log key differs from the trusted log key"}
     if weak_ed25519_key(trusted_pubkey_hex):
-        return {"ok": False, "error": "tip_invalid: weak log key (small order or non-canonical)"}
+        return {"ok": False, "error": "tip_invalid: weak log key (small or mixed order, or not a point)"}
     # 0.6.0 review: what needs no library is judged first — a tip that is not a well-formed cryptovalid_tip/1 is
     # `tip_invalid` on every host; only the signature itself is unchecked without `cryptography`
     try:
-        _, Ed25519PublicKey, _ = _ed()
+        _ed()
     except ImportError:
         return {"ok": False, "error": "tip_unchecked: a signed tip is present but cannot be checked here (cryptography not installed: pip install 'omega-cra-evol[sign]', or use the JS/Go/Rust verifier)"}
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(trusted_pubkey_hex)).verify(
-            bytes.fromhex(tip["signature_hex"]), tip_payload(n, tip["ledger_id"], tip["tip_sha256"], tip["ts"]))
+        ed25519_verify(bytes.fromhex(trusted_pubkey_hex), bytes.fromhex(tip["signature_hex"]), tip_payload(n, tip["ledger_id"], tip["tip_sha256"], tip["ts"]))
     except Exception as e:  # noqa: BLE001
         return {"ok": False, "error": f"tip_invalid: {type(e).__name__}"}
     if n != entries:
@@ -386,11 +398,11 @@ def verify_pack_signature(pack_path: str, trust_store: Optional[Dict[str, str]] 
     if not (_hex_ok(side.get("public_key_hex"), 64) and _hex_ok(side.get("signature_hex"), 128)):
         return {"status": "FAIL", "reason": "signature_invalid", "detail": "signature invalid for the declared key (key/signature must be lower-case hex of exact length)"}
     if weak_ed25519_key(side["public_key_hex"]):
-        return {"status": "FAIL", "reason": "signature_invalid", "detail": "signature invalid for the declared key (weak key: small order or non-canonical)"}
+        return {"status": "FAIL", "reason": "signature_invalid", "detail": "signature invalid for the declared key (weak key: small or mixed order, or not a point)"}
     # 0.6.0 review: a sidecar whose fields are missing, mistyped or malformed is `sidecar_malformed` / `signature_invalid`
     # on every host; only the signature itself is unchecked without `cryptography`
     try:
-        _, Ed25519PublicKey, _ = _ed()
+        _ed()
     except ImportError:
         # Fail-closed, and now SAID so in the verdict: this host could not run the check, so it is an absence rather
         # than a finding about the pack. Measured 24/09/2026 while building the 0.3.1 release: a pack signed minutes
@@ -399,7 +411,7 @@ def verify_pack_signature(pack_path: str, trust_store: Optional[Dict[str, str]] 
         return {"status": "FAIL", "assessed": False, "reason": "instrument_failure",
                 "detail": "signature present but NOT checkable here (cryptography not installed: pip install 'omega-cra-evol[sign]', or use the JS/Go/Rust verifier)"}
     try:
-        Ed25519PublicKey.from_public_bytes(bytes.fromhex(side["public_key_hex"])).verify(bytes.fromhex(side["signature_hex"]), signed_payload(side))
+        ed25519_verify(bytes.fromhex(side["public_key_hex"]), bytes.fromhex(side["signature_hex"]), signed_payload(side))
     except Exception as e:  # noqa: BLE001
         return {"status": "FAIL", "reason": "signature_invalid", "detail": f"signature invalid for the declared key ({type(e).__name__})"}
     fp = hashlib.sha256(bytes.fromhex(side["public_key_hex"])).hexdigest()[:16]   # recomputed, never echoed

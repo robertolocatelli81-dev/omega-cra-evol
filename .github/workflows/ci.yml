@@ -159,10 +159,10 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/ruff" && "$RUNNER_TEMP/ruff/bin/pip" install -q ruff==0.17.8
           "$RUNNER_TEMP/ruff/bin/ruff" check --no-cache --select F,E9 .
-      - name: omega_cra_evol/_nucleo/ is omega-nucleo-comune v0.5.0 (the tag's commit, pinned), unmodified (0.15.0)
+      - name: omega_cra_evol/_nucleo/ is omega-nucleo-comune v0.9.1 (the tag's commit, pinned), unmodified
         run: |
-          git clone -q --depth 1 --branch v0.5.0 https://github.com/robertolocatelli81-dev/omega-nucleo-comune.git "$RUNNER_TEMP/nucleo"
-          test "$(git -C "$RUNNER_TEMP/nucleo" rev-parse HEAD)" = 404584101666109e9e54aab3742a34415971a9bb
+          git clone -q --depth 1 --branch v0.9.1 https://github.com/robertolocatelli81-dev/omega-nucleo-comune.git "$RUNNER_TEMP/nucleo"
+          test "$(git -C "$RUNNER_TEMP/nucleo" rev-parse HEAD)" = 7500c14a4222af49dc7b2d05eeb6d487109111d2
           python3 "$RUNNER_TEMP/nucleo/nucleo_sync.py" check .
   secrets:
     runs-on: ubuntu-latest
@@ -242,6 +242,8 @@ jobs:
         run: python -B -m unittest discover -s tests -p 'test_receipt_not_written_20261012.py' -v
       - name: The receipt whole or exit 74 — unbuffered Python, a full non-blocking stdout waited for, stdout read-only, usage with stderr lost (Python CLI, JS, Go and Rust; real processes)
         run: python -B -m unittest discover -s tests -p 'test_receipt_design_20261013.py' -v
+      - name: Ed25519 keys of small or mixed order and R of small order, refused by the four (0.17.0; signatures OpenSSL accepts)
+        run: python -B -m unittest discover -s tests -p 'test_ed25519_order_20261225.py' -v
       - name: Official CycloneDX CLI — the four CycloneDX generator fixtures, and the 1.6 and 1.7 exports of every fixture and of the installed floor, must validate
         run: |
           case "$RUNNER_OS-$RUNNER_ARCH" in

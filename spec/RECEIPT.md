@@ -103,6 +103,9 @@ cases apart without reading stdout.
   (`sidecar_malformed` or `signature_invalid`, `assessed` true, exit 1). Only a well-formed sidecar whose signature is
   left to check is `instrument_failure`. `ok` and `authenticity` do not change.
 - Every other 0.5.1 field keeps its value on every input (measured on the bench, §4).
+- 0.17.0 (25/12/2026): a weak key is one that RFC 8032 §5.1.3 does not decode, or of small or mixed order (until 0.16.0: of small order,
+  or y >= p); a signature whose R does not decode or is of small order does not verify. For the pack's signature and
+  the signed tip, in the four verifiers; the reasons do not change (`signature_invalid`, `tip_invalid`).
 
 ## 7. Where it does not apply in 0.6.0
 

@@ -7,7 +7,9 @@ hex. Up to 0.14.0 the package had one algorithm, `ed25519`, which its default po
 2036-01-01T00:00:00Z (NIST IR 8547, `spec/LEGAL_BASIS.md`): inside the ten years of a seal made today.
 
 1. **`ed25519`** — unchanged: `pub` 32 bytes, `sig` 64 bytes, over the 32-byte digest of the record
-   (`LongTermEvidence._msg`).
+   (`LongTermEvidence._msg`). From 0.17.0 (25/12/2026) a `pub` that RFC 8032 §5.1.3 does not decode, or of small or mixed order, and
+   an R (the first 32 bytes of `sig`) that does not decode or is of small order are not valid; until 0.16.0 only a `pub` of small
+   order or with y >= p was refused.
 2. **`id-MLDSA65-ECDSA-P384-SHA512`** — the composite signature of RFC 10073 (Proposed Standard, November 2026) with ML-DSA-65
    (FIPS 204) and ECDSA on P-384, over the same 32-byte digest, with the context string `CRA-LTA-1` (9 ASCII bytes):
    a signature made with the same key for anything else is not a seal. `pub` is the 2049 bytes of §4.1 (ML-DSA-65 key,

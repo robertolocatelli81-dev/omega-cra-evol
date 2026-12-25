@@ -239,29 +239,12 @@ func edOK(pubHex string, msg []byte, sigHex string) bool {
 	if e1 != nil || e2 != nil || len(pub) != ed25519.PublicKeySize || len(sig) != ed25519.SignatureSize {
 		return false
 	}
-	if weakEd25519(pub) {
+	if Ed25519KeyProblem(pub) != "" || Ed25519RProblem(sig) != "" { // 0.17.0: ed25519order.go
 		return false
 	}
 	return ed25519.Verify(ed25519.PublicKey(pub), msg, sig)
 }
 
-// small-order / non-canonical Ed25519 keys: with the identity key R=identity, S=0 verifies on every message and OpenSSL accepts it (measured 25/09/2026); with any small-order key a signature on any message can be built by choosing R, measured 26/09/2026; same list in the JS/Go/Rust verifiers
-var weakEd25519Keys = map[string]bool{"0100000000000000000000000000000000000000000000000000000000000000": true, "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff7f": true, "0000000000000000000000000000000000000000000000000000000000000000": true, "0000000000000000000000000000000000000000000000000000000000000080": true, "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05": true, "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac037a": true, "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc85": true, "c7176a703d4dd84fba3c0b760d10670f2a2053fa2c39ccc64ec7fd7792ac03fa": true, "0100000000000000000000000000000000000000000000000000000000000080": true, "ecffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff": true}
-
-func weakEd25519(pk []byte) bool {
-	if len(pk) != 32 || weakEd25519Keys[hex.EncodeToString(pk)] {
-		return true
-	}
-	if pk[31]&0x7f != 0x7f || pk[0] < 0xed {
-		return false
-	}
-	for i := 1; i < 31; i++ {
-		if pk[i] != 0xff {
-			return false
-		}
-	}
-	return true
-}
 func short(s any, n int) string {
 	t := fmt.Sprint(s)
 	if len(t) > n {

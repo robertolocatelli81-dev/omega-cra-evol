@@ -2,7 +2,8 @@
 
 Status: normative for `omega_cra_evol.longterm` (`LongTermEvidence.seal`, `cra seal`) and `omega_cra_evol.time_anchor`
 from 0.12.0. Written before the code (15/11/2026); §5 steps 7–8 and §7 amended before the code of 0.13.0 (17/11/2026, §8);
-§3 and §5 steps 7–8 amended again before the code of 0.13.0 (18/11/2026, §9). It defines what the RFC 3161 token of a seal record
+§3 and §5 steps 7–8 amended again before the code of 0.13.0 (18/11/2026, §9); §5 steps 7–8 and "The day" amended with the
+code of 0.17.0 (25/12/2026, §11). It defines what the RFC 3161 token of a seal record
 stamps, which time the record carries, and how a verifier checks both against a TSA it pins. Until now no token was
 verified by this package: `LongTermEvidence.verify` called a `timestamp_trust_fn` the caller had to write, and the
 package shipped none (its own tests passed `lambda r: True`, which accepts anything, the string `not base64!` included).
@@ -97,13 +98,14 @@ reason, written to `fn.log`, and the function returns `False`:
    certificates as candidate signers; the certificate it verified with is the signer certificate of step 8). From
    0.15.0 also a token whose signature verifies and is made over anything but SHA-2 or SHA-3 (the `digestAlgorithm` of
    each SignerInfo, RFC 5652 §5.3, must be one of the ten identifiers 2.16.840.1.101.3.4.2.1 to 2.16.840.1.101.3.4.2.10:
-   SHA-256, SHA-384, SHA-512, SHA-224, SHA-512/224, SHA-512/256, SHA3-224, SHA3-256, SHA3-384, SHA3-512), or whose
+   SHA-256, SHA-384, SHA-512, SHA-224, SHA-512/224, SHA-512/256, SHA3-224, SHA3-256, SHA3-384, SHA3-512; from 0.17.0
+   SHA-224 before 2029-01-01 only, SHA-512/224 and SHA3-224 on no day, on the day of "The day" below), or whose
    `digestAlgorithm` this package does not read: `-auth_level` of step 8 looks at the certificates of the chain, not at
    the token's own signature (measured on 2026-12-17 with OpenSSL 3.0.22: until then a token signed by an RSA key over
    MD5 or SHA-1, under a chain signed with SHA-256, was attested). The list is closed because openssl also reads the
    identifier of a signature there as its digest (sha1WithRSAEncryption as SHA-1, md5WithRSAEncryption as MD5; measured
    on 2026-12-17 with OpenSSL 3.0.22). The check is omega-nucleo-comune's `weak_token_signature` (rule 5 of its "A check
-   by openssl", v0.5.0, same author), copied unmodified into `omega_cra_evol/_nucleo/` (noted on 2026-12-19, with the
+   by openssl", same author), copied unmodified into `omega_cra_evol/_nucleo/` (noted on 2026-12-19, with the
    code: the rule above does not change; only the words of the detail for a SignerInfo that is not read do);
    **`signer_certificate_absent`** (0.13.0, 18/11/2026) — the signature was not evaluated: openssl stopped at the lookup
    of the signer certificate ("signer certificate not found") AND the certificate the SignerInfo's `sid` names (RFC 5652
@@ -129,6 +131,21 @@ reason, written to `fn.log`, and the function returns `False`:
    link of the chain may be signed with MD5 or SHA-1 (`-auth_level 1`, with OpenSSL 3.0 or later: 1.1.1 accepts SHA-1 at
    that level, measured on 2026-12-11 with 1.1.1w, so `ts -verify` also gets `-propquery ""`, an option 1.1.1 does not
    know, and there the check is not run).
+   **Every key of the path is admitted** (0.17.0, 25/12/2026). openssl gets only the certificates, of the token and of the
+   pins, whose key rule 6 of omega-nucleo-comune's "A check by openssl" (v0.9.1, copied unmodified into
+   `omega_cra_evol/_nucleo/`) admits on the day of "The day" below, and the signer certificate's key must be admitted too:
+   RSA of 3000 bits or more, of 1900 to 2999 bits before 2029-01-01, of 1024 to 1899 bits before 2019-10-01; ECDSA on P-256,
+   P-384, P-521 or brainpoolP256r1, P384r1, P512r1; Ed25519 and Ed448 with a point of the subgroup of order L; ML-DSA;
+   SLH-DSA of 192 and 256 bits; no RSA key that fails the tests of NIST SP 800-89 §5.3.3. The sources and the reasons are in that rule.
+   The field `certificates` of a token is under no signature, so the token's signature still holds without the ones left out. A
+   certificate left out that is not on the path changes nothing by itself (openssl builds on the first certificate of the
+   issuer's name and does not go back: an intermediate whose own issuer was left out can hide another of its name, a refusal,
+   never an acceptance); a path that needs one is refused, and the detail names the reasons (`weak_key`, `not_read`,
+   `eddsa_point`, `rsa_key`) and the day. Pins that hold a `TRUSTED CERTIFICATE` block and a
+   certificate left out are refused: a subset could drop a refusal. `-auth_level` stays 1 because the keys are already judged:
+   level 2 refuses RSA of 1900 to 2047 bits and takes secp256k1. Measured on 2026-12-25 with OpenSSL 3.0.22: until 0.16.0 a
+   token was attested with an RSA key of 1024 bits, a key on secp256k1 or one on P-224 as its signer's, an intermediate's or the
+   pinned root's, and under a pinned Ed25519 key of small order, under which anyone signs.
    A system policy that allows SHA-1 (Red Hat's `update-crypto-policies`) prevails for SHA-1, not for MD5. The signature of a pinned certificate on which
    the chain ends is no link. openssl goes up through the certificates the token carries before it stops at a pinned
    TSA certificate: a pinned TSA certificate signed with MD5 or SHA-1 ends the chain only when the token does not
@@ -180,7 +197,7 @@ reason, written to `fn.log`, and the function returns `False`:
      inclusion), which this package refuses; (b) the TSTInfo `tsa` field, when present: one
      GeneralName, a directoryName equal to the signer's subject, or equal to one of the names of the signer's
      subjectAltName (a directoryName compared as a name, another type with the same type and the same bytes, as
-     OpenSSL's `GENERAL_NAME_cmp`); (c) `openssl verify -auth_level 1 -purpose timestampsign -partial_chain -attime <genTime>
+     OpenSSL's `GENERAL_NAME_cmp`); (c) `openssl verify -auth_level 1 -propquery "" -purpose timestampsign -partial_chain -attime <genTime>
      -CAfile <pinned> -no-CApath -no-CAstore -untrusted <pinned and the token's certificates (a) allows> <signer
      certificate>`
      exits 0: the extended key usage timeStamping as OpenSSL's purpose reads it, the chain to a pinned certificate with
@@ -191,6 +208,13 @@ reason, written to `fn.log`, and the function returns `False`:
      turned into UTF-8, white space at both ends removed, each run of white space made one space, ASCII letters
      lowercased; values of other types are compared as encoded; the same RDNs in the same order, each RDN the same
      attributes in any order.
+
+   **The day** (0.17.0). The digest of the token's signature (step 7) and the keys of its path (step 8) are judged on the day of
+   the check, UTC. When only the day refuses a record (a digest or a key admitted on an earlier day), the record is judged
+   again on the day of a proof of existence: the token of the next record stamps every record before it (§2), so when the next
+   record is itself attested, on its own day, the UTC day of its `genTime` is that proof (ETSI EN 319 102-1 V1.4.1 clause
+   5.2.8.4.1). The last record has none. So a seal on a TSA with an RSA key of 2048 bits needs a renewal made before
+   2029-01-01 (`cra seal --renew`) to be attested after that day; until 0.16.0 no day was looked at.
 
    openssl is the first `openssl` of an absolute folder of PATH (0.15.0): the current folder, an empty or a relative
    PATH entry are never searched, and with none there the check is not run.
@@ -303,3 +327,11 @@ reads the ledger once and records nothing.
 
 Not done: `cra verify <pack>` still has no seal layer (its layers and exit codes are a published contract; the seal is
 checked by this command, with the same ledger).
+
+## 11. Amendment of 25/12/2026 (0.17.0)
+
+§5 step 8 judges every key of the TSA's path, step 7 the day of the digest, "The day" says which day. It changes verdicts
+in one direction: a record attested until 0.16.0 is refused (`not_issued_by_pinned_tsa`) when its path needs a key the rule does not
+admit, or (`signature_invalid`) when its token is signed over SHA-512/224 or SHA3-224; from 2029-01-01 also RSA below 3000 bits
+and SHA-224, unless a renewal made before proves the record existed. No reason is added to the closed list; the format and
+the anchor name `cra-lta-time-anchor/1` do not change.

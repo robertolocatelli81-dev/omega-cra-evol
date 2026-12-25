@@ -163,10 +163,13 @@ is true.
   verifies with a trusted key. Every signature that does not verify, and every `keyid` absent from the trust store, is
   listed in the receipt. The payload checked by §3–§4 is the exact verified byte string (DSSE: never re-parse the
   envelope after verification).
-- An Ed25519 public key of small order is refused (as for the ledger tip, spec/RECEIPT.md).
+- An Ed25519 public key of small order is refused (as for the ledger tip, spec/RECEIPT.md). From 25/12/2026
+  (omega-cra-evol 0.17.0) so is a key of mixed order (not in the subgroup of order L) or one RFC 8032 §5.1.3 does not decode,
+  and a signature whose R does not decode or is of small order does not verify, also where the library accepts it (RFC
+  8032 §5.1.7 leaves the equation to the verifier): one envelope, one verdict in every implementation.
 - **The trust store is checked whole, before any signature (18/11/2026, omega-cra-evol 0.13.0).** It is a JSON
   object of signer ids to keys; every key MUST be 64 lower-case hex digits (an Ed25519 public key) and not of small
-  order or non-canonical. One key that is not is a broken trust store: the verifier refuses the whole store, whatever
+  or mixed order nor undecodable (0.17.0; until then: of small order or non-canonical). One key that is not is a broken trust store: the verifier refuses the whole store, whatever
   the signatures and their `keyid`, with `trusted_key_malformed` or `weak_key` naming each such key, then
   `not_trusted`; no signature is tried, and no broken key is skipped. Until 0.13.0 a key was checked only when a
   signature tried it, so the verdict on one envelope and one broken store depended on the `keyid` and, without one, on

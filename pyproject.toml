@@ -4,7 +4,7 @@ build-backend = "setuptools.build_meta"
 
 [project]
 name = "omega-cra-evol"
-version = "0.16.0"
+version = "0.17.0"
 description = "Firm-side, offline-verifiable evidence for the EU Cyber Resilience Act: SBOM records, the Art. 14 clock, SRP-aligned notices, a 10-year crypto-agile seal — in the cryptovalid ledger profile"
 readme = "README.md"
 requires-python = ">=3.9"
@@ -32,7 +32,7 @@ omega-cra-evol = "omega_cra_evol.cli:main"
 Homepage = "https://github.com/robertolocatelli81-dev/omega-cra-evol"
 
 [tool.setuptools]
-# 0.15.0: omega_cra_evol._nucleo is the copy of omega-nucleo-comune 0.5.0 (nucleo_sync.py), Apache-2.0, with its LICENSE and NOTICE
+# omega_cra_evol._nucleo is the copy of omega-nucleo-comune 0.9.1 (nucleo_sync.py), Apache-2.0, with its LICENSE and NOTICE
 packages = ["omega_cra_evol", "omega_cra_evol._nucleo", "cra_evidence"]   # cra_evidence: the earlier import name, a deprecated alias (removed not before 2027-03-31)
 
 [tool.setuptools.package-data]

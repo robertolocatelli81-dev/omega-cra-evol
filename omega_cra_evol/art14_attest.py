@@ -498,7 +498,7 @@ def _same(a: Any, b: Any) -> bool:
 
 def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optional[str] = None,
                     ledger_path: Optional[str] = None) -> Dict[str, Any]:
-    from .signing import weak_ed25519_key
+    from .signing import WEAK_ED25519_KEYS, ed25519_verify, weak_ed25519_key
     reasons: List[Dict[str, str]] = []
     # predicate_type: the statement's own declaration once its payload has been read after a trusted signature, else
     # "not_evaluated" — never a default TypeURI that a reader would take for the envelope's (v0.2 §5, amended 15/11/2026)
@@ -536,7 +536,7 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
         Ed25519PublicKey = None
     msg = pae(PAYLOAD_TYPE, payload)
     # §5 (18/11/2026): the trust store is checked WHOLE before any signature. One broken key (not 64 lower-case hex,
-    # small order or non-canonical, not a string, a name that is not a string) refuses the store, each one named; no key
+    # of small or mixed order or not a point, not a string, a name that is not a string) refuses the store, each one named; no key
     # is tried and none is skipped. 0.12.0 checked a key only when a signature tried it: the verdict depended on the
     # keyid and on the alphabetical order of the names.
     store_codes: List[str] = []
@@ -551,7 +551,8 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
                 _r(reasons, "trusted_key_malformed", f"trust store key of {_name_shown(name)}: 64 lower-case hex required")
             elif weak_ed25519_key(pub):
                 store_codes.append("weak_key")
-                _r(reasons, "weak_key", f"trust store key of {_name_shown(name)}: small order or non-canonical Ed25519 key, refused")
+                why = "small order or non-canonical Ed25519 key" if pub in WEAK_ED25519_KEYS else "Ed25519 key of mixed order, or not a point"
+                _r(reasons, "weak_key", f"trust store key of {_name_shown(name)}: {why}, refused")   # the first: the words of the v0.1 receipts
     trusted_by = []
     # §5: every signature that does not verify and every keyid absent from the trust store is LISTED; they do not refuse
     # a statement that another signature makes trusted (keyid selects a candidate key only, DSSE protocol.md)
@@ -597,8 +598,8 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
                 res["result"] = "not_checkable"
                 break
             try:
-                Ed25519PublicKey.from_public_bytes(bytes.fromhex(pub)).verify(sig, msg)
-            except Exception:  # noqa: BLE001 — InvalidSignature or a key the library refuses: the signature does not verify
+                ed25519_verify(bytes.fromhex(pub), sig, msg)
+            except Exception:  # noqa: BLE001 — InvalidSignature, a key the library refuses, an R of small order: it does not verify
                 continue
             hit = name
             break

@@ -4,7 +4,7 @@
 `sign_p384` for `id-MLDSA65-ECDSA-P384-SHA512`, the composite algorithm of a long-term seal (spec/SEAL_ALGORITHMS.md).
 
 Copied from cryptovalid-opencore 0.32.0 (`cryptovalid_composite.py`, same author, same license); only this text, the
-message for a missing backend, a section reference, the annotations, `__all__`, the answer to a `cryptography`
+message for a missing backend, a section reference, the annotations, the check of the Ed25519 key and R (0.17.0), `__all__`, the answer to a `cryptography`
 without ML-DSA (`UnsupportedAlgorithm`) and the algorithm with ML-DSA-87, which no seal uses and is not here, differ. Backend: `cryptography` >= 48, the first with ML-DSA on OpenSSL (3.5 or
 later; 47.0.0 has it with AWS-LC or BoringSSL only: cryptography's changelog, read on 2026-12-11).
 """
@@ -14,6 +14,8 @@ __all__ = []   # internal: the seal uses it through longterm.py and signing.py
 
 import hashlib
 from typing import Any, Dict, Optional, Tuple
+
+from ._nucleo import ed25519_order
 
 PREFIX = b"CompositeAlgorithmSignatures2025"       # RFC 10073 §2.2
 MLDSA65_PK, MLDSA65_SIG = 1952, 3309                # RFC 10073 §4, Table 1
@@ -68,6 +70,9 @@ def verify(alg: str, public_key: bytes, message: bytes, signature: bytes, ctx: b
         if trad == "ed25519":
             if len(tsig) != 64:
                 raise ValueError(f"an Ed25519 signature is 64 bytes, not {len(tsig)}")
+            why = ed25519_order.strict_problem(pk[MLDSA65_PK:], tsig)
+            if why:
+                raise ValueError(f"Ed25519: {why}")
             tpk = Ed25519PublicKey.from_public_bytes(pk[MLDSA65_PK:])
         else:
             curve = ec.SECP256R1() if trad == "p256" else ec.SECP384R1()
