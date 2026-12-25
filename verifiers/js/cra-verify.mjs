@@ -350,18 +350,21 @@ function verify(packPath, ledgerPath, trustStore, logPubkeyHex, requireSources =
     if (schema !== null && !stopped) layers.push(L("ledger-schema", "FAIL", schema));
     if (failures.length) layers.push(L("ledger-chain", "FAIL", failures.slice(0, 3).join("; ")));
     else {
-      let bound = true, anchorIdx = null;
+      let bound = true, anchorIdx = null, unread = null, unknown = 0, unknownIdx = null;
       for (const e of entries) {
         const d = isObj(e.data) ? e.data : {};
-        if (RECORD_KINDS.has(d.kind)) {
+        if (typeof d.kind !== "string" || d.kind === "") { if (unread === null) unread = e.idx; }   // README.md, "The kind of a record" (0.17.0)
+        else if (!RECORD_KINDS.has(d.kind)) { if (unknown++ === 0) unknownIdx = e.idx; }
+        else {
           let rh = null; try { rh = sha3(Buffer.from(canon(without(d, "record_sha3")), "utf-8")); } catch { rh = null; }
           if (rh !== d.record_sha3) bound = false;
           if (d.kind === "cra_pack_anchor" && typeof pack.pack_sha3 === "string" && HEX64.test(pack.pack_sha3) && d.anchored_pack_sha3 === pack.pack_sha3) anchorIdx = e.idx;
         }
       }
-      if (!bound) layers.push(L("ledger-chain", "FAIL", "a record's record_sha3 does not match its content"));
+      if (unread !== null) layers.push(L("ledger-chain", "FAIL", `entry idx ${unread}: kind is not a non-empty string, its binding cannot be checked`));
+      else if (!bound) layers.push(L("ledger-chain", "FAIL", "a record's record_sha3 does not match its content"));
       else if (anchorIdx === null) layers.push(L("ledger-chain", "FAIL", "chain valid but THIS pack is not anchored (no cra_pack_anchor entry with its pack_sha3)"));
-      else { anchored = true; layers.push(L("ledger-chain", "PASS", `${n} entries, records bound, pack anchored at idx ${anchorIdx}`)); }
+      else { anchored = true; layers.push(L("ledger-chain", "PASS", `${n} entries, records bound, pack anchored at idx ${anchorIdx}${unknown ? `; ${unknown} of a kind not known here, not judged, first at idx ${unknownIdx}` : ""}`)); }
       const ne = pack.ledger_entries;
       const okState = Number.isInteger(ne) && ne > 0 && ne <= entries.length && entries[ne - 1].self_hash === pack.ledger_last_self_hash && (anchorIdx === null || anchorIdx >= ne);
       layers.push(L("pack-ledger-state", okState ? "PASS" : "FAIL", `declared entries=${ne} last=${String(pack.ledger_last_self_hash).slice(0, 12)}…; anchor idx=${anchorIdx}`));
@@ -475,9 +478,10 @@ function sourceDocuments(lp, entries, require) {
   const wanted = new Set(); let malformed = 0;
   for (const e of entries) {
     const d = isObj(e.data) ? e.data : {};
-    if (d.kind !== "cra_sbom" || !isObj(d.source)) continue;
-    const v = d.source.sha256;
-    if (v === undefined || v === null || v === "") { if (EXTERNAL_FORMATS.has(d.source.format)) malformed++; continue; }   // an ingested document is always recorded WITH its hash
+    if (d.kind !== "cra_sbom" || d.source === undefined || d.source === null) continue;
+    if (!isObj(d.source)) { malformed++; continue; }         // 0.17.0: a source that cannot be read is not "no source"
+    const v = d.source.sha256, f = d.source.format;
+    if (v === undefined || v === null || v === "") { if (EXTERNAL_FORMATS.has(f) || (f !== undefined && typeof f !== "string")) malformed++; continue; }   // an ingested document is always recorded WITH its hash
     if (typeof v !== "string" || !HEX64.test(v)) { malformed++; continue; }  // present but not a SHA-256: FAIL, never a path
     wanted.add(v);
   }

@@ -20,7 +20,7 @@ from typing import Any, Dict, List, Optional
 
 from .canonical import sha3_hex
 from .ledger import FileTooLarge, Ledger, NotRegularFile, UnreadableFile, open_regular, parse_line, read_regular
-from .locker import HONEST_SCOPE_MARK, PACK_KIND, RECORD_KINDS, source_file
+from .locker import HONEST_SCOPE_MARK, PACK_KIND, RECORD_KINDS, source_file, unread_kinds
 from .signing import verify_pack_signature, verify_tip
 
 
@@ -145,11 +145,16 @@ def _source_documents(ledger_path: str, entries: List[Dict[str, Any]], require: 
     malformed = 0
     for e in entries:
         d = e.get("data") if isinstance(e.get("data"), dict) else {}
-        src = d.get("source") if d.get("kind") == "cra_sbom" and isinstance(d.get("source"), dict) else None
+        src = d.get("source") if d.get("kind") == "cra_sbom" else None
         if src is None:
             continue
+        if not isinstance(src, dict):                         # 0.17.0: a source that cannot be read is not "no source"
+            malformed += 1
+            el.append(("contradicted", "record_malformed"))
+            continue
         if src.get("sha256") in (None, ""):
-            if src.get("format") in EXTERNAL_FORMATS:         # an ingested document is always recorded WITH its hash: a record without it is malformed
+            fmt = src.get("format", "")
+            if not isinstance(fmt, str) or fmt in EXTERNAL_FORMATS:         # an ingested document is always recorded WITH its hash: a record without it is malformed
                 malformed += 1
                 el.append(("contradicted", "record_malformed"))
             continue                                          # otherwise absent / null / empty: no hash recorded (installed floor)
@@ -312,6 +317,7 @@ def _verify(path, ledger_path, trust_store, log_pubkey_hex, require_sources=Fals
         else:
             ledger_checked = True
             bound, anchor, anchor_idx = True, False, None
+            unread, unknown = unread_kinds(entries), []
             for e in entries:
                 d = e.get("data") if isinstance(e.get("data"), dict) else {}
                 if d.get("kind") in RECORD_KINDS:
@@ -319,7 +325,12 @@ def _verify(path, ledger_path, trust_store, log_pubkey_hex, require_sources=Fals
                         bound = False
                     if d.get("kind") == "cra_pack_anchor" and isinstance(pack.get("pack_sha3"), str) and HEX64.fullmatch(pack["pack_sha3"]) and d.get("anchored_pack_sha3") == pack["pack_sha3"]:
                         anchor, anchor_idx = True, e.get("idx")
-            if not bound:
+                else:
+                    unknown.append(e.get("idx"))
+            if unread:   # verifiers/README.md, "The kind of a record" (0.17.0)
+                el["ledger_anchor"].append(("contradicted", "record_unbound"))
+                layers.append(_layer("ledger-chain", "FAIL", f"entry idx {unread[0]}: kind is not a non-empty string, its binding cannot be checked"))
+            elif not bound:
                 el["ledger_anchor"].append(("contradicted", "record_unbound"))
                 layers.append(_layer("ledger-chain", "FAIL", "a record's record_sha3 does not match its content"))
             elif not anchor:
@@ -328,7 +339,8 @@ def _verify(path, ledger_path, trust_store, log_pubkey_hex, require_sources=Fals
             else:
                 anchored = True
                 el["ledger_anchor"].append(("verified", None))
-                layers.append(_layer("ledger-chain", "PASS", f"{lv['entries']} entries, records bound, pack anchored at idx {anchor_idx}"))
+                layers.append(_layer("ledger-chain", "PASS", f"{lv['entries']} entries, records bound, pack anchored at idx {anchor_idx}"
+                                     + (f"; {len(unknown)} of a kind not known here, not judged, first at idx {unknown[0]}" if unknown else "")))
             # the ledger state the pack DECLARES must be the state the ledger HAS at that point (not decorative)
             n = pack.get("ledger_entries")
             ok_state = (type(n) is int and 0 < n <= len(entries) and entries[n - 1].get("self_hash") == pack.get("ledger_last_self_hash")

@@ -52,6 +52,10 @@ open-source software (the subject of the Eclipse ORC "cra-attestations" work) ar
   a duplicate key anywhere in the payload, a value outside its enumeration, or a timestamp that is not RFC 3339 UTC with
   `Z` and at most 6 fractional digits makes the statement **refused with a reason**. A new optional field is a new
   minor version (`v0.2`, a new TypeURI because 0.X versions are major versions in in-toto's rules).
+- **Nesting (0.17.0, 25/12/2026).** An envelope, a payload or a drop file with more than 512 levels of arrays and objects is refused
+  (`JSON nested deeper than 512 levels`), the bound the ledger already has. Until then the bound was the interpreter's: with CPython
+  3.9 to 3.11 3,000 levels were refused, with 3.12 and 3.13 they were read and 20,000 refused, with 3.14 20,000 were read
+  (measured on 2026-12-25). The documents of this specification nest a few levels.
 - **Monotonic principle (in-toto):** a policy over this type SHOULD be written as "allow if a statement shows X"
   (e.g. "allow if, for this vulnerability, a statement with `stage` `early_warning`, `complete` true and `filing.filedAt`
   not later than `deadlineAt` exists"); ignoring a statement then never turns a deny into an allow.

@@ -91,21 +91,23 @@ def osv_query_batch(components: List[Dict[str, str]], timeout: int = 30) -> Dict
 def _ids_with_aliases(vulns: List[Dict[str, Any]], timeout: int = 30, cache: Optional[Dict[str, List[str]]] = None) -> List[str]:
     """Each id plus its aliases (GHSA ↔ CVE ↔ PYSEC). The batch endpoint returns only {id, modified} (verified
     live 15/09/2026), so aliases are fetched per id from /v1/vulns/{id} (cached); a failed lookup raises — a list
-    without aliases would silently miss the CVE that KEV/EUVD key on."""
+    without aliases would silently miss the CVE that KEV/EUVD key on. So does an entry whose id or aliases cannot be read
+    (0.17.0: it was passed over, and a component whose only vulnerability had no readable id answered "none, no error")."""
     out: List[str] = []
     cache = cache if cache is not None else {}
     for v in vulns:
-        if not isinstance(v, dict) or not v.get("id"):
-            continue
-        vid = str(v["id"])
+        vid = v.get("id") if isinstance(v, dict) else None
+        if not isinstance(vid, str) or not vid:
+            raise ValueError("OSV returned a vulnerability without a readable id")
         aliases = v.get("aliases")
         if aliases is None:
             if vid not in cache:
-                full = _get_json(OSV_VULN + vid, timeout)
-                cache[vid] = [str(a) for a in (full.get("aliases") or []) if a]
+                cache[vid] = _get_json(OSV_VULN + vid, timeout).get("aliases") or []
             aliases = cache[vid]
+        if not isinstance(aliases, list) or not all(isinstance(a, str) and a for a in aliases):
+            raise ValueError(f"OSV: the aliases of {vid[:80]} are not a list of identifiers")
         out.append(vid)
-        out += [str(a) for a in aliases if a]
+        out += aliases
     return out
 
 
@@ -124,11 +126,12 @@ def osv_positive_control(timeout: int = 30) -> Dict[str, Any]:
 def cisa_kev_ids(timeout: int = 60) -> Dict[str, Any]:
     try:
         d = _get_json(KEV_URL, timeout)
-        ids = {v.get("cveID") for v in d.get("vulnerabilities", []) if v.get("cveID")}
-        ids = {i.upper() for i in ids}
+        got = [v.get("cveID") if isinstance(v, dict) else None for v in d.get("vulnerabilities", [])]
+        ids = {i.upper() for i in got if isinstance(i, str) and i}
         if KEV_POSITIVE_CONTROL not in ids:
             raise ValueError(f"positive control {KEV_POSITIVE_CONTROL} absent: feed shape changed or truncated ({len(ids)} ids)")
-        return {"ids": ids, "count": len(ids), "catalog_version": d.get("catalogVersion"), "error": None}
+        return {"ids": ids, "count": len(ids), "entries_unreadable": sum(not isinstance(i, str) or not i for i in got),
+                "catalog_version": d.get("catalogVersion"), "error": None}
     except Exception as e:  # noqa: BLE001
         return {"ids": set(), "count": 0, "catalog_version": None, "error": f"{type(e).__name__}: {str(e)[:120]}"}
 
@@ -139,19 +142,19 @@ def euvd_kev_ids(timeout: int = 60) -> Dict[str, Any]:
         items = d if isinstance(d, list) else d.get("items", d.get("vulnerabilities")) if isinstance(d, dict) else None
         if not isinstance(items, list):
             raise ValueError("EUVD payload shape not recognised (expected a list or {items|vulnerabilities: [...]})")
-        ids = set()
+        ids, unreadable = set(), 0
         for v in items:
-            if isinstance(v, dict):
-                for k in ("id", "aliases", "cveId", "cve"):
-                    val = v.get(k)
-                    if isinstance(val, str):
-                        ids.update(x.strip() for x in re.split(r"[,\s]+", val) if x.strip())   # EUVD joins aliases with newlines
-                    elif isinstance(val, list):
-                        ids.update(str(x) for x in val)
-        ids = {i.upper() for i in ids}
+            own = set()
+            for k in ("id", "aliases", "cveId", "cve") if isinstance(v, dict) else ():
+                val = v.get(k)
+                # EUVD joins aliases with newlines
+                own.update(re.split(r"[,\s]+", val) if isinstance(val, str) else [x for x in val if isinstance(x, str)] if isinstance(val, list) else ())
+            own.discard("")
+            unreadable += not own       # an entry in which no identifier was found is counted, never passed over (0.17.0)
+            ids |= {i.upper() for i in own}
         if KEV_POSITIVE_CONTROL not in ids:
             raise ValueError(f"positive control {KEV_POSITIVE_CONTROL} absent: feed shape changed or truncated ({len(ids)} ids)")
-        return {"ids": ids, "count": len(ids), "error": None}
+        return {"ids": ids, "count": len(ids), "entries_unreadable": unreadable, "error": None}
     except Exception as e:  # noqa: BLE001
         return {"ids": set(), "count": 0, "error": f"{type(e).__name__}: {str(e)[:120]}"}
 
@@ -174,4 +177,5 @@ def exploitation_signal(vuln_ids: List[str], kev: Optional[Dict[str, Any]] = Non
         if src:
             hits[vid] = src
     return {"actively_exploited": hits, "sources_loaded": {"cisa_kev": kev.get("error") is None, "enisa_euvd": euvd.get("error") is None},
+            "entries_unreadable": {"cisa_kev": kev.get("entries_unreadable"), "enisa_euvd": euvd.get("entries_unreadable")},
             "note": "absence from KEV/EUVD is not proof of non-exploitation; a vendor advisory or own telemetry also starts the Art. 14 clock"}

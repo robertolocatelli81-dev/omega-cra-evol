@@ -31,6 +31,7 @@ import re
 from datetime import datetime, timedelta, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from ._nucleo.jsonio import json_loads_bounded
 from .canonical import sha3_hex
 from .ledger import Ledger, _name_shown, read_regular
 from .srp_notice import ALL_STAGES, GLOSSARIES, RULE9_STAGES, SOURCE_TOOLS, STREAMS, schema
@@ -106,7 +107,7 @@ def _strict_json(raw: bytes, what: str) -> Any:
     def const(name):
         raise ValueError(f"non-JSON constant {name}")
     try:
-        return json.loads(raw.decode("utf-8"), object_pairs_hook=hook, parse_constant=const)
+        return json_loads_bounded(raw.decode("utf-8"), object_pairs_hook=hook, parse_constant=const)   # §3, "Nesting" (0.17.0)
     except (ValueError, UnicodeDecodeError, RecursionError) as e:
         raise ValueError(f"{what}: {str(e)[:160]}") from None
 

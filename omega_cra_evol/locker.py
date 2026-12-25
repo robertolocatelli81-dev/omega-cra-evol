@@ -69,6 +69,13 @@ def _bind(entry: Dict[str, Any]) -> Dict[str, Any]:
     return entry
 
 
+def unread_kinds(entries: List[Any]) -> List[Any]:
+    """the `idx` of the entries whose `data.kind` is not a non-empty string (verifiers/README.md, "The kind of a record"): a
+    search by kind would pass over them in silence"""
+    kinds = [(e.get("idx"), e["data"].get("kind")) for e in entries if isinstance(e, dict) and isinstance(e.get("data"), dict)]
+    return [i for i, k in kinds if not isinstance(k, str) or not k]
+
+
 def _present(v: Any) -> bool:
     return v is not None and str(v).strip() != ""
 
@@ -179,10 +186,18 @@ class EvidenceLocker:
             raise
 
     # ── links between records (spec/RECORD_LINKS.md, 0.13.0) ─────────────
+    def _records(self) -> List[Dict[str, Any]]:
+        """the ledger entries, to look for records by kind; ValueError when the kind of one cannot be read"""
+        entries = list(self.ledger.entries())
+        unread = unread_kinds(entries)
+        if unread:
+            raise ValueError(f"ledger entry idx {unread[0]}: kind is not a non-empty string, so what it records is not known")
+        return entries
+
     def _last_sbom(self) -> Optional[Dict[str, Any]]:
         """the last cra_sbom ledger entry of this product and version, or None"""
         last = None
-        for e in self.ledger.entries():
+        for e in self._records():
             d = e.get("data") if isinstance(e, dict) else None
             if (isinstance(d, dict) and d.get("kind") == "cra_sbom" and d.get("product_id") == self.product_id
                     and d.get("product_version") == self.product_version):
@@ -234,7 +249,7 @@ class EvidenceLocker:
         findings: List[Dict[str, str]] = []
         checked: List[str] = []
         ids = sorted({str(notice.case_value(k)).strip() for k in ("cve_id", "euvd_id") if _present(notice.case_value(k))})
-        entries = [e.get("data") for e in self.ledger.entries() if isinstance(e, dict) and isinstance(e.get("data"), dict)]
+        entries = [e.get("data") for e in self._records() if isinstance(e, dict) and isinstance(e.get("data"), dict)]
         if ids:
             checked.append("no_vulnerability_record")
             known = {str(d.get("vuln_id", "")).strip().upper() for d in entries
@@ -349,7 +364,7 @@ class EvidenceLocker:
         if ids:
             # pending: cra_vuln records about to be appended after the ledger's (an import checks every binding before
             # it writes anything)
-            for e in list(self.ledger.entries()) + [{"data": p} for p in pending]:
+            for e in self._records() + [{"data": p} for p in pending]:
                 d = e.get("data") if isinstance(e, dict) else None
                 if isinstance(d, dict) and d.get("kind") == "cra_vuln" and d.get("product_id") == self.product_id:
                     vid = str(d.get("vuln_id", "")).strip().upper()
@@ -370,7 +385,7 @@ class EvidenceLocker:
         r = self.ledger.verify()
         checked, mismatched = 0, 0
         try:
-            for e in self.ledger.entries():
+            for e in self._records():
                 d = e.get("data", {}) if isinstance(e, dict) else None
                 if not isinstance(d, dict) or d.get("kind") not in RECORD_KINDS:
                     continue

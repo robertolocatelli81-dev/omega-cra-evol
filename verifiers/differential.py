@@ -487,6 +487,30 @@ def cases(base):
                                 "resolved_components": 0, "sbom_floor_met": False, "source": {"format": "cyclonedx-json", "generator": "syft"}}))
         lk.evidence_pack(os.path.join(d, "p.json")); return {"require_sources": True}
     case("sbom_external_format_without_hash_required", external_without_hash)
+    # 0.17.0 (25/12/2026), "The kind of a record": what is looked for by kind, and cannot be read, is not passed over
+    def raw_record(rec, bind=True):
+        def f(d):
+            from omega_cra_evol.locker import _bind
+            lk, key, pack, pk = build(d)
+            anchor = next(e["data"] for e in lk.ledger.entries() if e["data"]["kind"] == "cra_pack_anchor")
+            lk.ledger.append(_bind(rec) if bind else {**rec, "record_sha3": "0" * 64})
+            # the locker refuses a pack over such a ledger: the pack is declared and anchored here by hand
+            with open(pack, encoding="utf-8") as f:
+                p = json.load(f)
+            es = list(lk.ledger.entries())
+            p["ledger_entries"], p["ledger_last_self_hash"] = len(es), es[-1]["self_hash"]
+            with open(pack, "w", encoding="utf-8", newline="") as f:
+                json.dump(p, f)
+            p = rehash(pack)
+            lk.ledger.append(_bind({"kind": "cra_pack_anchor", "anchored_pack_sha3": p["pack_sha3"], "pack_file": anchor["pack_file"]}))
+            return {}
+        return f
+    for tag, kind in (("missing", {}), ("null", {"kind": None}), ("list", {"kind": ["cra_sbom"]}), ("int", {"kind": 5}), ("empty", {"kind": ""}),
+                      ("unknown", {"kind": "cra_sbon"})):
+        case(f"record_kind_{tag}", raw_record({**kind, "product_id": "p"}, bind=False))
+    for tag, src in (("str", "x"), ("list", []), ("false", False), ("null", None), ("format_list", {"format": ["cyclonedx-json"]}),
+                     ("format_null", {"format": None}), ("format_unknown", {"format": "other"})):
+        case(f"record_source_{tag}", raw_record({"kind": "cra_sbom", "source": src}))
     def unknown_flag(d):
         build_with_source(d, "absent"); return {"raw_args": ["--require-source"]}       # a typo must never verify PASS on an absent document
     case("cli_unknown_flag", unknown_flag, cli=True)

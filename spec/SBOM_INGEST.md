@@ -305,3 +305,29 @@ inside 2,000 pairs of parentheses ended the call with `RecursionError`; with 400
 (with 100 pairs both answer `True`).
 The fallback reads its tokens in one pass (rule 12 applied to it): until 0.13.0 it copied the rest of the text at each
 token, and 100,000 conditions joined by `and` (1.9 MB) took 72.6 s.
+
+## Amendment of 25/12/2026, written before the code (0.17.0)
+
+### An entry that cannot be read is counted
+
+The index is made by looking for components and packages, and an entry in which none could be read was passed over in silence.
+A CycloneDX component whose `name` is the empty string is one: the official schemas admit it, so the document is conformant, and
+until 0.16.0 `components_declared` did not count it and nothing said so (measured on 2026-12-25 with 1.6). The entry is still not
+indexed (a component without a name identifies nothing) and the document is not refused for it, but the `source` of the record
+counts it, with a key that is there only when the count is not zero:
+
+- `components_unnamed` (CycloneDX): an entry of `components`, at any level, that is not an object or whose `name` is not a non-empty string;
+- `packages_unreadable` (SPDX 2.x): an entry of `packages` that is not an object (`packages_unnamed` counts the objects without a name);
+- `elements_unreadable` (SPDX 3.0): an entry of `@graph` that is not an object or has no type. An element of any other type is not a
+  package, by the SPDX model, and is not counted here.
+
+**SPDX 3.0: `ai_AIPackage` and `dataset_DatasetPackage` are packages.** The model of SPDX 3.0.1 makes both subclasses of
+`software_Package` (the vendored schema admits them where it asks for one). Until 0.16.0 the index left both out and
+`packages_declared` did not count them, in a conformant document. They are indexed like a `software_Package`.
+
+### Markers: the bound on parentheses is a number (amends "nesting and length", above)
+
+A marker with more than **100** parentheses open at once, outside its quoted strings, is `None` (kept and counted). Until
+0.16.0 the bound was what the interpreter could follow: on 2026-12-25, with CPython 3.9 to 3.14, 300 pairs answered `True` and 400
+`None` when called from the top of a program, and 100 already `None` when called 800 calls deep. Up to the bound the answer no
+longer depends on where the call is made.

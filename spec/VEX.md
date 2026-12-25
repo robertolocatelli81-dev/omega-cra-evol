@@ -34,7 +34,7 @@ valid for its schema, gets a refusal.
 
 ## `cra vex <file> --format <label>`
 
-Reads one file (bounded as an SBOM source, read once, a duplicate key or a nesting the parser cannot read is a malformed
+Reads one file (bounded as an SBOM source, read once, a duplicate key or a nesting of more than 512 levels is a malformed
 document), applies the rule above, prints `{"format", "schema_check", "sha256", "statements" (OpenVEX) or
 "vulnerabilities" (CycloneDX), …}` and exits 0, or prints the reason and exits 2. It records nothing.
 

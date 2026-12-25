@@ -358,6 +358,17 @@ def _marker_tokens(marker: str) -> Optional[List[Tuple[str, str]]]:
     return out
 
 
+MAX_MARKER_DEPTH = 100    # spec/SBOM_INGEST.md, amendment of 25/12/2026: parentheses open at once in a marker
+
+
+def _marker_depth(marker: str) -> int:
+    depth = most = 0
+    for c in re.sub(r"'[^']*'|\"[^\"]*\"", "", marker):
+        depth += (c == "(") - (c == ")")
+        most = max(most, depth)
+    return most
+
+
 def _fallback_marker(marker: str) -> Optional[bool]:
     """the grammar of Dependency specifiers: marker_or := marker_and ('or' marker_and)*; marker_and := marker_expr
     ('and' marker_expr)*; marker_expr := marker_var marker_op marker_var | '(' marker_or ')'. None: outside the
@@ -431,7 +442,7 @@ def _fallback_marker(marker: str) -> Optional[bool]:
 
     try:
         v = disj()
-    except (ValueError, IndexError, RecursionError):   # parentheses nested deeper than this interpreter follows: None
+    except (ValueError, IndexError):
         return None
     if pos != len(toks) or unknown:
         return None
@@ -445,15 +456,22 @@ def marker_applies(marker: str) -> Optional[bool]:
     marker = marker.strip()
     if not marker:
         return True
+    if _marker_depth(marker) > MAX_MARKER_DEPTH:
+        return None
+    from .canonical import deep_recursion
+    with deep_recursion():      # so that a marker within the bound is read from any depth of call
+        return _marker_answer(marker)
+
+
+def _marker_answer(marker: str) -> Optional[bool]:
     try:
         from packaging.markers import InvalidMarker, Marker, UndefinedComparison, UndefinedEnvironmentName  # type: ignore
     except ImportError:
         return _fallback_marker(marker)
     try:
         return bool(Marker(marker).evaluate())
-    except (UndefinedEnvironmentName, InvalidMarker, UndefinedComparison,    # 18/11/2026: UndefinedComparison was
-            RecursionError):                                                 # a traceback; 20/11/2026: so was RecursionError
-        return None
+    except (UndefinedEnvironmentName, InvalidMarker, UndefinedComparison):   # 18/11/2026: UndefinedComparison was
+        return None                                                          # a traceback
     except Exception:   # 20/11/2026: packaging 26.2/26.3 also raise ValueError (a version of more than 4,300 digits),
         return None     # KeyError (`'x' ~= '3.*'`) and SyntaxError (`python_version == '\'`): any other exception is None too
 
@@ -572,7 +590,7 @@ def _load_document(path: str, raw: Optional[bytes] = None) -> Tuple[bytes, Any]:
             raise ValueError(f"document exceeds {MAX_SOURCE_BYTES} bytes: refused unread (third-party input is bounded before it is read)") from None
     try:
         return raw, parse_line(raw.decode("utf-8"), allow_floats=True)
-    except RecursionError:
+    except RecursionError:   # classe-ok: C155 parse_line bounds the nesting at 512 first, the same on CPython 3.9 to 3.14
         raise ValueError("document malformed: JSON nested too deep") from None
     except UnicodeDecodeError:
         raise ValueError("document malformed: not UTF-8") from None
@@ -962,7 +980,7 @@ def cyclonedx_schema_check(d: Any) -> Tuple[str, str]:
     try:
         with deep_recursion():             # a document the parser accepts (nesting <= 512) must be checkable too
             err = best_match(v.iter_errors(d))
-    except RecursionError:
+    except RecursionError:   # classe-ok: C155 at most 512 levels here; the deepest conformant BOM needs a limit of 2000, 8000 is set (3.9 to 3.14)
         raise ValueError("CycloneDX malformed: nested too deep for the schema check") from None
     if err is None:
         return "conformant", f"conformant to bom-{spec}.schema.json"
@@ -1030,7 +1048,7 @@ def spdx_schema_check(d: Any) -> Tuple[str, str]:
     try:
         with deep_recursion():             # a document the parser accepts (nesting <= 512) must be checkable too
             err = best_match(v.iter_errors(d))
-    except RecursionError:
+    except RecursionError:   # classe-ok: C155 at most 512 levels here, with a limit of 8000 (3.9 to 3.14: one answer)
         raise ValueError("SPDX malformed: nested too deep for the schema check") from None
     if err is None:
         return "conformant", f"conformant to {name}"
@@ -1110,7 +1128,7 @@ def _bsi_tr_note(fmt: str, version: str) -> Dict[str, Any]:
 def sbom_from_cyclonedx(path: str, product_id: str, product_version: str, raw: Optional[bytes] = None,
                         allow_nonconformant: bool = False) -> SBOMRecord:
     """Ingest a CycloneDX JSON (1.2 … 1.7) from ANY generator: components are walked recursively (a generator may
-    nest `components[].components`), a component without a name is skipped (an unknown `type` is indexed as
+    nest `components[].components`), a component without a name is not indexed (counted in `components_unnamed`; an unknown `type` is indexed as
     "library" — the declared value survives in `source.component_types` and in the stored bytes), a malformed document raises. The record's
     `source` says what the document declared (spec version, generator, total/nested component count, dependency
     edges, component types) and how many duplicates (same name+version+purl at two locations, as Syft emits for a
@@ -1150,13 +1168,14 @@ def sbom_from_cyclonedx(path: str, product_id: str, product_version: str, raw: O
     if not isinstance(items, list):
         raise ValueError("CycloneDX malformed: 'components' must be a list")
     comps: List[SBOMComponent] = []
-    declared, nested, types = 0, 0, {}
+    declared, nested, unnamed, types = 0, 0, 0, {}
 
     def walk(items: List[Any], level: int) -> None:
-        nonlocal declared, nested
+        nonlocal declared, nested, unnamed
         for c in items:
             if not isinstance(c, dict) or not isinstance(c.get("name"), str) or not c["name"]:
-                continue                                  # a component whose name is not a string is not a component
+                unnamed += 1                              # not indexed, and counted (0.17.0): components_unnamed
+                continue
             declared += 1
             if level:
                 nested += 1
@@ -1181,9 +1200,11 @@ def sbom_from_cyclonedx(path: str, product_id: str, product_version: str, raw: O
                                        type=typ if typ in CYCLONEDX_COMPONENT_TYPES else "library", cpe=_s(c.get("cpe"))))
             if isinstance(c.get("components"), list):
                 walk(c["components"], level + 1)
+    from .canonical import deep_recursion
     try:
-        walk(items, 0)
-    except RecursionError:
+        with deep_recursion():                            # the parser bounds the document at 512 levels, so 254 of components
+            walk(items, 0)
+    except RecursionError:   # classe-ok: C155 at most 254 levels of components here, with a limit of 8000
         raise ValueError("CycloneDX malformed: components nested too deep") from None
     deps = d.get("dependencies") if isinstance(d.get("dependencies"), list) else []
     # CycloneDX 1.6 types a `dependsOn` item as refLinkType: "an element identified by the attribute bom-ref in the
@@ -1212,6 +1233,8 @@ def sbom_from_cyclonedx(path: str, product_id: str, product_version: str, raw: O
               "schema_check": schema_text}
     if components_absent:
         source["components_absent"] = True
+    if unnamed:
+        source["components_unnamed"] = unnamed
     source.update(_floor_counts(comps))
     source["bsi_tr_03183_2"] = _bsi_tr_note("cyclonedx", _s(d.get("specVersion")))
     source.update(wrapper)
@@ -1284,8 +1307,11 @@ def _ld_type(e: Dict[str, Any]) -> str:
     """JSON-LD type in compact (`type`, `software_Package`) or expanded (`@type`, full IRI) form → short name."""
     t = e.get("type", e.get("@type", ""))
     t = t[0] if isinstance(t, list) and t else t
-    t = str(t or "")
+    t = t if isinstance(t, str) else ""
     return t.rsplit("/", 1)[-1].rsplit("#", 1)[-1]
+
+
+_SPDX3_PACKAGES = ("software_Package", "Package", "ai_AIPackage", "dataset_DatasetPackage")   # the class and its two subclasses (3.0.1)
 
 
 def _ld_id(e: Dict[str, Any]) -> str:
@@ -1350,7 +1376,7 @@ def _spdx2_components(d: Dict[str, Any]) -> Tuple[List[SBOMComponent], str, str]
 
 def _spdx3_components(d: Dict[str, Any]) -> Tuple[List[SBOMComponent], str, str]:
     g = [e for e in _lst(d.get("@graph")) if isinstance(e, dict)]
-    known = {"software_Package", "Package", "Relationship", "LifecycleScopedRelationship", "SpdxDocument", "software_Sbom", "Sbom",
+    known = {*_SPDX3_PACKAGES, "Relationship", "LifecycleScopedRelationship", "SpdxDocument", "software_Sbom", "Sbom",
              "software_File", "File", "CreationInfo", "Tool", "Organization", "Person", "Agent", "simplelicensing_LicenseExpression", "LicenseExpression"}
     if not any(_ld_type(e) in known for e in g):
         raise ValueError("@graph holds no SPDX 3.0 element (no Package/Sbom/SpdxDocument/Relationship): not an SPDX 3.0 document")
@@ -1388,11 +1414,11 @@ def _spdx3_components(d: Dict[str, Any]) -> Tuple[List[SBOMComponent], str, str]
     comps = []
     root_purpose = ""
     for e in g:
-        if _ld_type(e) in ("software_Package", "Package") and _ld_id(e) in roots and not root_purpose:
+        if _ld_type(e) in _SPDX3_PACKAGES and _ld_id(e) in roots and not root_purpose:
             rp = _ld_prop(e, "software_primaryPurpose", "primaryPurpose")
             rp = rp[0] if isinstance(rp, list) and rp else rp
             root_purpose = _s(rp).rsplit("/", 1)[-1].upper().replace("OPERATINGSYSTEM", "OPERATING-SYSTEM")
-        if _ld_type(e) not in ("software_Package", "Package") or not _clean(e.get("name")) or _ld_id(e) in roots:
+        if _ld_type(e) not in _SPDX3_PACKAGES or not _clean(e.get("name")) or _ld_id(e) in roots:
             continue
         sha = next((h.get("hashValue", "") for h in _lst(_ld_prop(e, "verifiedUsing"))
                     if isinstance(h, dict) and _ld_type(h) == "Hash" and str(h.get("algorithm", "")).lower().rsplit("/", 1)[-1] == "sha256"), "")
@@ -1518,16 +1544,19 @@ def sbom_from_spdx(path: str, product_id: str, product_version: str, raw: Option
                   "see_also_not_web": see_also["not_web"], "see_also_not_web_examples": see_also["examples"],
                   "spdxid_repeated": len(ids_repeated), "spdxid_repeated_examples": [v[:200] for v, _ in ids_repeated[:3]],
                   "spec_rules": _spdx2_spec_rules(d)}
+        lost = {"packages_unreadable": len(_lst(d.get("packages"))) - len(pk)}
     elif "@graph" in d:
         comps, depth, root_purpose = _spdx3_components(d)
         g = [e for e in _lst(d.get("@graph")) if isinstance(e, dict)]
         source = {"format": "spdx-jsonld", "spec_version": "SPDX-3.0",
-                  "packages_declared": sum(1 for e in g if _ld_type(e) in ("software_Package", "Package")),
-                  "packages_unnamed": sum(1 for e in g if _ld_type(e) in ("software_Package", "Package") and not _clean(e.get("name"))),
+                  "packages_declared": sum(1 for e in g if _ld_type(e) in _SPDX3_PACKAGES),
+                  "packages_unnamed": sum(1 for e in g if _ld_type(e) in _SPDX3_PACKAGES and not _clean(e.get("name"))),
                   "relationships_declared": sum(1 for e in g if _ld_type(e) in ("Relationship", "LifecycleScopedRelationship")),
                   "dependency_edges": sum(1 for e in g if _ld_type(e) in ("Relationship", "LifecycleScopedRelationship") and _ld_prop(e, "relationshipType") == "dependsOn")}
+        lost = {"elements_unreadable": sum(not isinstance(e, dict) or not _ld_type(e) for e in _lst(d.get("@graph")))}
     else:
         raise ValueError("not an SPDX 2.x JSON (spdxVersion) nor an SPDX 3.0 JSON-LD (@graph) document")
+    source.update({k: n for k, n in lost.items() if n})   # spec/SBOM_INGEST.md, "An entry that cannot be read is counted" (0.17.0)
     parts = depth.split(":")
     source.update({"generator": parts[2] if len(parts) > 2 else "", "generator_version": "",
                    "roots_excluded": source["packages_declared"] - source["packages_unnamed"] - len(comps),

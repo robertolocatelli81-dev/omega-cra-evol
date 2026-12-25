@@ -18,8 +18,10 @@ import json
 import os
 from typing import Any, Dict, List, Optional
 
+from ._nucleo.jsonio import json_loads_bounded
 from .canonical import sha3_hex
 from .ledger import FileTooLarge, Ledger, _name_shown, read_regular
+from .locker import unread_kinds
 from .srp_notice import GLOSSARIES, LEGACY_SOURCES, SourcedSRPNotice, SRPNotice
 from .vuln import parse_utc
 
@@ -50,7 +52,7 @@ def _parse_json_object(raw: bytes, name: str) -> Dict[str, Any]:
     """load_json_object on bytes already read (spec/art14-filing v0.1 §4.2, 18/11/2026: a file read once, its digest
     and its JSON taken from the same bytes); `name` heads the error message."""
     try:
-        v = json.loads(raw.decode("utf-8"), object_pairs_hook=_no_dup_keys)
+        v = json_loads_bounded(raw.decode("utf-8"), object_pairs_hook=_no_dup_keys)   # 512 levels on every Python (0.17.0)
     except ValueError as e:
         raise ValueError(f"{name}: {e}") from None
     except RecursionError:   # 18/11/2026: was raised as it is, a traceback in `cra attest` (it catches ValueError)
@@ -199,6 +201,10 @@ def _ledger_record(ledger_path: str, p: Dict[str, Any], reasons: List[str], note
     ch = Ledger(ledger_path).verify(entries)
     if not ch["chain_ok"]:
         reasons.append(f"ledger chain does not verify: {ch['failures'][:3]}")
+        return None
+    unread = unread_kinds(entries)
+    if unread:
+        reasons.append(f"ledger entry idx {unread[0]}: kind is not a non-empty string, so what it records is not known")
         return None
     hits = [e["data"] for e in entries if isinstance(e.get("data"), dict) and e["data"].get("kind") == "cra_srp_notice"
             and e["data"].get("notice_id") == p["notice_id"]]

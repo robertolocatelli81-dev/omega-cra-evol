@@ -20,6 +20,7 @@ import subprocess
 import sys
 import tempfile
 import unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, ROOT)
@@ -677,16 +678,15 @@ class Markers(unittest.TestCase):
             for f in (sbom._fallback_marker, sbom.marker_applies):
                 self.assertEqual(f("(" * k + m + ")" * k), f(m), (k, m))
 
-    def test_nesting_deeper_than_the_interpreter_follows_is_not_evaluated(self):
-        for n in (300, 400, 1000, 2000, 50000):
-            for inner, answers in (("python_version >= '3'", (True, None)), ("python_version < '2.0'", (False, None))):
-                m = "(" * n + inner + ")" * n
-                self.assertIn(sbom.marker_applies(m), answers, n)          # an answer, never a traceback
-                self.assertIn(sbom._fallback_marker(m), answers, n)
-        for n in (2000, 50000):
-            self.assertIsNone(sbom._fallback_marker("(" * n + "python_version >= '3'" + ")" * n))
-            self.assertIsNone(sbom._fallback_marker("(" * n + "python_version >= '3'"))      # unbalanced, as before
-            self.assertIsNone(sbom.marker_applies("(" * n))
+    def test_nesting_past_the_bound_is_not_evaluated(self):
+        # 0.17.0: 100 parentheses (spec/SBOM_INGEST.md); until 0.16.0 the interpreter's own limit, about 300
+        for without in (False, True):
+            with mock.patch.dict(sys.modules, {"packaging.markers": None} if without else {}):
+                for n in (101, 300, 400, 1000, 2000, 50000):
+                    for inner in ("python_version >= '3'", "python_version < '2.0'"):
+                        self.assertIsNone(sbom.marker_applies("(" * n + inner + ")" * n), n)          # never a traceback
+                        self.assertIsNone(sbom.marker_applies("(" * n + inner), n)
+                    self.assertIsNone(sbom.marker_applies("(" * n))
 
     def test_marker_of_two_megabytes_in_the_fallback(self):
         ok, out = run_child(FALLBACK, "100000")

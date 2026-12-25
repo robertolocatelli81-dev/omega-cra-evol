@@ -394,13 +394,24 @@ func verifyPack(packPath, ledgerPath string, trust map[string]string, haveTrust 
 			layers = append(layers, layer{"ledger-chain", "FAIL", strings.Join(failures, "; ")})
 		} else {
 			bound, anchorIdx := true, -1
+			unread, unknown, unknownIdx := -1, 0, -1
 			for _, e := range entries {
 				d, ok := e.Vals["data"].(*Object)
 				if !ok {
 					continue
 				}
 				k, _ := getS(d, "kind")
+				if k == "" { // absent, not a string or empty (0.17.0): README.md, "The kind of a record"
+					if unread < 0 {
+						unread, _ = getInt(e, "idx")
+					}
+					continue
+				}
 				if !recordKinds[k] {
+					if unknown == 0 {
+						unknownIdx, _ = getInt(e, "idx")
+					}
+					unknown++
 					continue
 				}
 				rs, _ := getS(d, "record_sha3")
@@ -411,13 +422,19 @@ func verifyPack(packPath, ledgerPath string, trust map[string]string, haveTrust 
 					anchorIdx, _ = getInt(e, "idx")
 				}
 			}
-			if !bound {
+			if unread >= 0 {
+				layers = append(layers, layer{"ledger-chain", "FAIL", fmt.Sprintf("entry idx %d: kind is not a non-empty string, its binding cannot be checked", unread)})
+			} else if !bound {
 				layers = append(layers, layer{"ledger-chain", "FAIL", "a record's record_sha3 does not match its content"})
 			} else if anchorIdx < 0 {
 				layers = append(layers, layer{"ledger-chain", "FAIL", "chain valid but THIS pack is not anchored"})
 			} else {
 				anchored = true
-				layers = append(layers, layer{"ledger-chain", "PASS", fmt.Sprintf("%d entries, records bound, pack anchored at idx %d", n, anchorIdx)})
+				others := ""
+				if unknown > 0 {
+					others = fmt.Sprintf("; %d of a kind not known here, not judged, first at idx %d", unknown, unknownIdx)
+				}
+				layers = append(layers, layer{"ledger-chain", "PASS", fmt.Sprintf("%d entries, records bound, pack anchored at idx %d%s", n, anchorIdx, others)})
 			}
 			ne, okN := getInt(pack, "ledger_entries")
 			last, _ := getS(pack, "ledger_last_self_hash")
@@ -688,12 +705,16 @@ func sourceDocuments(lp string, entries []*Object, require bool) layer {
 		}
 		src, ok := d.Vals["source"].(*Object)
 		if !ok {
+			if d.Vals["source"] != nil { // 0.17.0: a source that cannot be read is not "no source"
+				malformed++
+			}
 			continue
 		}
 		v, has := src.Vals["sha256"]
 		h, isStr := v.(string)
 		if !has || v == nil || (isStr && h == "") {
-			if f, _ := getS(src, "format"); f == "cyclonedx-json" || f == "spdx-json" || f == "spdx-jsonld" {
+			f, isS := getS(src, "format")
+			if _, given := src.Vals["format"]; (given && !isS) || f == "cyclonedx-json" || f == "spdx-json" || f == "spdx-jsonld" {
 				malformed++ // an ingested document is always recorded WITH its hash: a record without it is malformed
 			}
 			continue // otherwise absent / null / empty: no hash recorded (installed floor)

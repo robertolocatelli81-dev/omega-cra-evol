@@ -311,6 +311,38 @@ def _weak_signer_digest(token_der: bytes, at: Optional[str] = None) -> Optional[
     return None if why is None else why + ": not taken since 0.15.0"
 
 
+FEW_PINS = 8
+
+
+def _pins_read(path: str, timeout: float) -> List[bytes]:
+    """the certificates (DER) openssl reads in a PEM file; none when it cannot load one of its blocks"""
+    p = _openssl(["crl2pkcs7", "-nocrl", "-certfile", path, "-outform", "DER"], timeout)
+    return _token_certificates(p.stdout or b"") if p.returncode == 0 else []
+
+
+def _names(der: bytes) -> Tuple[Any, Any]:
+    """(issuer, subject) of a certificate, as _names_equal compares them"""
+    tbs = _items(_items(_one(der, 0x30))[0][1])
+    k = 1 if tbs[0][0] == 0xA0 else 0
+    return _name_canon(_tlv(0x30, tbs[k + 2][1])), _name_canon(_tlv(0x30, tbs[k + 4][1]))
+
+
+def _near_pins(pins: bytes, below: List[bytes], path: str, timeout: float) -> bytes:
+    """spec §5 step 8 (0.17.0): of more than FEW_PINS pins, those a chain up from the certificates `below` can hold, by
+    their names. `path`: a file that holds `pins`"""
+    if pins.count(b"-----BEGIN") <= FEW_PINS or b"-----BEGIN TRUSTED" in pins:
+        return pins
+    ders = _pins_read(path, timeout)
+    try:
+        names = [_names(c) for c in ders]
+        wanted = [n for c in below for n in _names(c)]
+    except (TokenRefused, IndexError, ValueError):
+        return pins
+    for name in wanted:      # grows while it is read
+        wanted += [issuer for issuer, subject in names if subject == name and issuer not in wanted]
+    return b"".join(_pem(c) for c in [c for c, (_, subject) in zip(ders, names) if subject in wanted] or ders[:FEW_PINS]) or pins
+
+
 def _admitted_pins(pins: bytes, day: str, path: str, timeout: float) -> Tuple[bytes, List[str]]:
     """spec §5 step 8 (0.17.0), rule 6 of omega-nucleo-comune: the pinned certificates whose key is admitted on `day`, and the
     reasons of the others. `pins` as given when every key is admitted; b"" when nothing can be given in a filtered form.
@@ -319,8 +351,7 @@ def _admitted_pins(pins: bytes, day: str, path: str, timeout: float) -> Tuple[by
         return pins, []
     # the certificates are those openssl reads in the file, and none when it cannot load one of its blocks: the core reads
     # no file that holds another block
-    p = _openssl(["crl2pkcs7", "-nocrl", "-certfile", path, "-outform", "DER"], timeout)
-    ders = _token_certificates(p.stdout or b"") if p.returncode == 0 else []
+    ders = _pins_read(path, timeout)
     if not ders:
         return b"", ["not_read"]
     bad = [path_key_problem([c], at=day) for c in ders]
@@ -738,7 +769,10 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
             kept = token_with_admitted_certificates(_reply_of(der), at=day)
             if kept is None:
                 return no("not_issued_by_pinned_tsa", "the certificates of the token are not read")
-            good, left = _admitted_pins(pins, day, cp, timeout)
+            near = _near_pins(pins, signer + _token_certificates(der), cp, timeout)
+            with open(cp, "wb") as f:
+                f.write(near)
+            good, left = _admitted_pins(near, day, cp, timeout)
             weak_signer = path_key_problem([signer[0]], at=day)   # the key-id form gives openssl the signer by itself
             left += kept[1] + ([weak_signer[0]] if weak_signer else [])
             if kept[1]:

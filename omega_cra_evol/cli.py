@@ -898,8 +898,8 @@ def _main(argv: List[str] = None) -> int:
     if a.cmd == "feeds":
         from .feeds import cisa_kev_ids, euvd_kev_ids, exploitation_signal, osv_positive_control
         pc = osv_positive_control(); kev = cisa_kev_ids(); eu = euvd_kev_ids()
-        out: Dict[str, Any] = {"osv_positive_control": pc, "cisa_kev": {"count": kev["count"], "error": kev["error"]},
-                               "enisa_euvd": {"count": eu["count"], "error": eu["error"]}}
+        out: Dict[str, Any] = {"osv_positive_control": pc, "cisa_kev": {"count": kev["count"], "entries_unreadable": kev.get("entries_unreadable"), "error": kev["error"]},
+                               "enisa_euvd": {"count": eu["count"], "entries_unreadable": eu.get("entries_unreadable"), "error": eu["error"]}}
         if a.ids:
             out["signal"] = exploitation_signal(a.ids, kev, eu)
         _p(out)

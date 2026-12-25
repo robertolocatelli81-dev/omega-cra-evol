@@ -137,6 +137,12 @@ reason, written to `fn.log`, and the function returns `False`:
    RSA of 3000 bits or more, of 1900 to 2999 bits before 2029-01-01, of 1024 to 1899 bits before 2019-10-01; ECDSA on P-256,
    P-384, P-521 or brainpoolP256r1, P384r1, P512r1; Ed25519 and Ed448 with a point of the subgroup of order L; ML-DSA;
    SLH-DSA of 192 and 256 bits; no RSA key that fails the tests of NIST SP 800-89 §5.3.3. The sources and the reasons are in that rule.
+   Of more than 8 pinned certificates, only those a path of this token can hold are judged and given to openssl: those whose
+   subject is the name of a certificate of the token, or of its issuer, and so on up through the pins, the pins as openssl reads
+   them. No other can be on a path, so no answer changes; with none, the first 8 are given, for openssl to refuse. The pins are
+   taken whole when they hold a `TRUSTED CERTIFICATE` block, when openssl cannot load them or when a name is not read. To
+   judge an RSA modulus of 4096 bits takes tenths of a second: on 2026-12-25, with the 148 certificates of a Debian store
+   pinned beside the TSA's root, the first check of a process took 17.9 s.
    The field `certificates` of a token is under no signature, so the token's signature still holds without the ones left out. A
    certificate left out that is not on the path changes nothing; a path that needs one is refused, and the detail names the
    reasons (`weak_key`, `not_read`, `eddsa_point`, `rsa_key`) and the day. Pins that hold a `TRUSTED CERTIFICATE` block and a

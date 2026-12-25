@@ -245,8 +245,10 @@ fn source_documents(lp: &str, entries: &[BTreeMap<String, Json>], require: bool)
     for e in entries {
         if let Some(Json::Object(d)) = e.get("data") {
             if gs(d, "kind") != Some("cra_sbom") { continue; }
+            if !matches!(d.get("source"), None | Some(Json::Null) | Some(Json::Object(_))) { malformed += 1; }   // 0.17.0: a source that cannot be read is not "no source"
             if let Some(Json::Object(src)) = d.get("source") {
-                let external = matches!(gs(src, "format"), Some("cyclonedx-json") | Some("spdx-json") | Some("spdx-jsonld"));
+                let external = matches!(gs(src, "format"), Some("cyclonedx-json") | Some("spdx-json") | Some("spdx-jsonld"))
+                    || (src.contains_key("format") && gs(src, "format").is_none());
                 match src.get("sha256") {
                     None | Some(Json::Null) => { if external { malformed += 1; } }   // an ingested document is always recorded WITH its hash
                     Some(Json::Str(h)) if h.is_empty() => { if external { malformed += 1; } }
@@ -359,17 +361,25 @@ fn verify(pack_path: &str, ledger_path: Option<&str>, trust: Option<&BTreeMap<St
             layers.push(Layer("ledger-chain".into(), "FAIL".into(), failures.join("; ")));
         } else {
             let (mut bound, mut anchor_idx): (bool, Option<i64>) = (true, None);
+            let (mut unread, mut unknown): (Option<i64>, Vec<i64>) = (None, Vec::new());
             for e in &entries {
                 if let Some(Json::Object(d)) = e.get("data") {
                     let k = gs(d, "kind").unwrap_or("");
-                    if !RECORD_KINDS.contains(&k) { continue; }
+                    let idx = gi(e, "idx").unwrap_or(-1);
+                    if k.is_empty() { unread = unread.or(Some(idx)); continue; }   // absent, not a string or empty (0.17.0): README.md, "The kind of a record"
+                    if !RECORD_KINDS.contains(&k) { unknown.push(idx); continue; }
                     if sha3_of(d, "record_sha3") != gs(d, "record_sha3").unwrap_or("") { bound = false; }
                     if k == "cra_pack_anchor" && is_hex64(&declared) && gs(d, "anchored_pack_sha3") == Some(declared.as_str()) { anchor_idx = gi(e, "idx"); }
                 }
             }
-            if !bound { layers.push(Layer("ledger-chain".into(), "FAIL".into(), "a record's record_sha3 does not match its content".into())); }
+            if let Some(i) = unread { layers.push(Layer("ledger-chain".into(), "FAIL".into(), format!("entry idx {i}: kind is not a non-empty string, its binding cannot be checked"))); }
+            else if !bound { layers.push(Layer("ledger-chain".into(), "FAIL".into(), "a record's record_sha3 does not match its content".into())); }
             else if anchor_idx.is_none() { layers.push(Layer("ledger-chain".into(), "FAIL".into(), "chain valid but THIS pack is not anchored".into())); }
-            else { anchored = true; layers.push(Layer("ledger-chain".into(), "PASS".into(), format!("{n} entries, records bound, pack anchored at idx {}", anchor_idx.unwrap()))); }
+            else {
+                anchored = true;
+                let others = unknown.first().map(|i| format!("; {} of a kind not known here, not judged, first at idx {i}", unknown.len())).unwrap_or_default();
+                layers.push(Layer("ledger-chain".into(), "PASS".into(), format!("{n} entries, records bound, pack anchored at idx {}{others}", anchor_idx.unwrap())));
+            }
             let ne = gi(&pack, "ledger_entries");
             let ok_state = match ne {
                 Some(ne) if ne > 0 && (ne as usize) <= entries.len() =>

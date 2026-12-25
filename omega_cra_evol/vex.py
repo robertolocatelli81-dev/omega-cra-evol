@@ -91,7 +91,7 @@ def _openvex(doc: Dict[str, Any]) -> Dict[str, Any]:
         with deep_recursion():
             err = best_match(v.iter_errors(doc))
             fmt = [e for e in vf.iter_errors(doc) if e.validator == "format"] if (err is None and vf is not None) else []
-    except RecursionError:
+    except RecursionError:   # classe-ok: C155 a file is bounded at 512 levels, with a limit of 8000 (3.9 to 3.14: one answer)
         raise _refuse("OpenVEX malformed: nested too deep for the schema check") from None
     if err is not None:
         where = "/".join(str(x) for x in err.absolute_path) or "(document)"
@@ -106,9 +106,11 @@ def _openvex(doc: Dict[str, Any]) -> Dict[str, Any]:
 
 
 def _raw(doc: Dict[str, Any]) -> bytes:
+    from .canonical import deep_recursion
     try:
-        return json.dumps(doc, ensure_ascii=False).encode("utf-8")
-    except (RecursionError, TypeError, ValueError, UnicodeEncodeError) as e:
+        with deep_recursion():
+            return json.dumps(doc, ensure_ascii=False).encode("utf-8")
+    except (RecursionError, TypeError, ValueError, UnicodeEncodeError) as e:   # classe-ok: C155 refused either way: sbom_from_cyclonedx takes no more than 512 levels
         raise _refuse(f"document cannot be serialised as JSON ({type(e).__name__})") from None
 
 

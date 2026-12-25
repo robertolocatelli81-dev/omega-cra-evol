@@ -452,7 +452,7 @@ def run_import(report_path: str, filing_paths: List[str], locker: Any, drop_dir:
     rep, event = p["report"], p["event"]
     shas = {hashlib.sha256(n["raw"]).hexdigest() for n in p["notices"]}
     existing_event = None
-    for e in locker.ledger.entries():
+    for e in locker._records():
         d = e.get("data") if isinstance(e, dict) else None
         if not isinstance(d, dict):
             continue

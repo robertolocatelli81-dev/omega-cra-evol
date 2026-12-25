@@ -119,8 +119,8 @@ def nesting_depth(text: str) -> int:
 
 
 def canonical_bytes(obj: Any) -> bytes:
-    _refuse_floats(obj)
     with deep_recursion():
+        _refuse_floats(obj)      # it recurses too: outside, 500 levels ended in RecursionError when called 800 calls deep
         return json.dumps(obj, sort_keys=True, separators=(",", ":"), ensure_ascii=True, allow_nan=False).encode("utf-8")
 
 

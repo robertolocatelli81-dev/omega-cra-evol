@@ -59,7 +59,7 @@ recomputed, verified `anchored` in the four verifiers and in the Python CLI: 12 
 that already failed, without a named reason (no `idx`, no `prev_hash`, no `self_hash`, `idx` true), and the entry without
 `ts` after an earlier broken entry (FAIL before and after, for the earlier break).
 
-`verifiers/differential.py` builds 206 fixtures (186 on 2026-10-11, 169 before) with the Python library — intact (unsigned, signed, trusted, with a
+`verifiers/differential.py` builds 219 fixtures (206 on 0.16.0, 186 on 2026-10-11, 169 before) with the Python library — intact (unsigned, signed, trusted, with a
 signed tip, ledger elsewhere, an ingested SBOM with its generator document stored) and tampered (pack field, re-hashed
 pack, broken record digest, re-linked chain, sidecar signer/fingerprint rewritten, wrong trust store, truncated /
 unsealed tail under a trusted log key, wrong log key, ledger required but missing, NaN and duplicate-key lines, empty
@@ -68,10 +68,18 @@ source document absent with and without `--require-sources`, hostile `source.sha
 `(ok, authenticity, anchored)`, the same `assessed` (since 25/09/2026) **and the same set of failing layers** (since 0.3.0: a FAIL for the wrong reason is a
 divergence). CI runs it with all three present; a missing verifier is a failure, not a skip. Measured on 29/09/2026: 169 cases, 0 divergences (the 139-case set of 21/09/2026 measured 0 divergences again on HEAD `51ecbb3` on 25/09/2026, before this change; `CRA_ORACLE_BIG=1`: 180 cases, 0 divergences, measured 29/09/2026 — BIG mode adds four documents at exactly the 64 MiB bound (pack, sidecar, tip, trust store: `trusted-signed` in the five rows) and seven big-line ledgers: a record line of exactly 64 MiB of content accepted and one byte more refused, a blank line of exactly 64 MiB accepted and one byte more refused, two 65 MiB lines, 66 MiB of `\r` padding); ablations: a JS verifier that accepts any stored bytes → 1 divergence, the pre-fix Go verifier that skipped a non-string hash → 2 divergences, both caught.
 
+**The kind of a record (0.17.0, 25/12/2026).** `data.kind` of every ledger entry is a non-empty string. The binding of a record
+(`record_sha3`), the anchor and the SBOM source documents are looked for by kind, so an entry whose `kind` is absent or
+is not such a string was passed over: until 0.16.0 a record with `"kind": ["cra_sbom"]` and a false `record_sha3` gave
+`ledger-chain` PASS, "records bound", in the four verifiers (measured on 2026-12-25). Now it is a FAIL of `ledger-chain`
+(`record_unbound` in the receipt); `cra verify-seal`, `cra check-notice` and the locker, which also look for records by kind,
+refuse such a ledger. A kind that is a string this version does not know is another record's: it is not judged, and
+`ledger-chain` says how many there are and the `idx` of the first.
+
 **`source-documents` layer (0.3.0).** For every `cra_sbom` record whose `source.sha256` is set, the file
 `<ledger>.sources/<sha256>.json` next to the ledger is re-hashed (SHA-256 of the raw bytes — no JSON re-parsing, so a
 generator document with floats is checked byte-exact): a mismatch is a FAIL; an absent file is a SKIP that says how
-many documents are hash-only, or a FAIL with `--require-sources`. A `sha256` that is present and not a lower-case 64-hex string is a FAIL, never a path (null or empty = no hash recorded);
+many documents are hash-only, or a FAIL with `--require-sources`. A `sha256` that is present and not a lower-case 64-hex string is a FAIL, never a path (null or empty = no hash recorded); so are, from 0.17.0, a `source` that is not an object (absent or null = none) and, without a hash, a `source.format` that is not a string;
 `--require-sources` with no ledger next to the pack is a FAIL, like `--log-pubkey`. A stored document above 256 MiB is refused unread.
 
 **Files a verifier reads (25/09/2026, released in 0.3.2).** Every file — pack, sidecar, ledger, tip, trust store, stored source

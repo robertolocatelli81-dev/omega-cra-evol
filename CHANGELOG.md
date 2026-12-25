@@ -29,7 +29,23 @@
   RFC 8032 judge differently. Both are refused now, and the key too when x = 0 with the sign bit set; the reasons do not
   change. Small-order keys have been refused since 0.3.2. The composite check with an Ed25519 half, which no seal uses, refuses the same.
 - **omega-nucleo-comune 0.9.1** (was 0.5.0) in `omega_cra_evol/_nucleo/`; the CI checks the copy against the tag's commit.
-- **Tests.** `tests/test_tsa_keys_20261225.py` and `tests/test_ed25519_order_20261225.py`; the CI runs the second with the Go and
+- **A record whose kind cannot be read (security).** Until 0.16.0 the four verifiers, `cra verify-seal`, `cra check-notice` and the locker
+  passed over a ledger entry whose `kind` is absent or not a string: with `"kind": ["cra_sbom"]` and a false `record_sha3` the pack was
+  `anchored`, "records bound" (measured on 2026-12-25). It is a FAIL of `ledger-chain` now, and so is, in `source-documents`, a `source` that is
+  not an object. An entry of a kind not known here is still not judged, and is counted in the detail (verifiers/README.md). The locker has
+  never written such a record.
+- **What is not indexed is counted.** A CycloneDX component without a name (`components_unnamed`), an SPDX package or element that cannot be
+  read (`packages_unreadable`, `elements_unreadable`); `ai_AIPackage` and `dataset_DatasetPackage` of SPDX 3.0 are indexed as the
+  packages they are (spec/SBOM_INGEST.md, amendment of 25/12/2026).
+- **Vulnerability feeds.** An OSV answer with a vulnerability whose id, or whose aliases, cannot be read is an error: it was passed over, so a component
+  could answer "none". `cra feeds` prints `entries_unreadable` for CISA KEV and ENISA EUVD (0 in both, of 1,867 and 1,902
+  identifiers read on 2026-12-25).
+- **Nesting.** An art14 envelope, payload or drop file is read to 512 levels and a marker to 100 parentheses, on every Python; before, the
+  bound was the interpreter's (3,000 levels were refused with Python 3.11 and read with 3.12). Within the bounds, a document is read,
+  and a record hashed, however deep in its own calls the caller is.
+- **Many pinned certificates.** Of more than 8, only those a path of the token can hold are judged (spec/TIME_ANCHOR.md §5 step 8): with
+  the 148 of a Debian store beside the TSA's root the first check took 17.9 s, now 0.2 s.
+- **Tests.** `tests/test_unreadable_entries_20261225.py`, `tests/test_tsa_keys_20261225.py` and `tests/test_ed25519_order_20261225.py`; the CI runs the last with the Go and
   Rust binaries. `test_level_1_and_not_2` asserted that an intermediate with an RSA key of 1024 bits passes: it now asserts the refusal.
 - **Version.** 0.17.0 because verdicts change; in `pyproject.toml`, `omega_cra_evol/__init__.py`, `action.yml`, the README and `CITATION.cff`.
 
