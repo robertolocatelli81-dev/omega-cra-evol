@@ -138,14 +138,20 @@ reason, written to `fn.log`, and the function returns `False`:
    P-384, P-521 or brainpoolP256r1, P384r1, P512r1; Ed25519 and Ed448 with a point of the subgroup of order L; ML-DSA;
    SLH-DSA of 192 and 256 bits; no RSA key that fails the tests of NIST SP 800-89 §5.3.3. The sources and the reasons are in that rule.
    The field `certificates` of a token is under no signature, so the token's signature still holds without the ones left out. A
-   certificate left out that is not on the path changes nothing by itself (openssl builds on the first certificate of the
-   issuer's name and does not go back: an intermediate whose own issuer was left out can hide another of its name, a refusal,
-   never an acceptance); a path that needs one is refused, and the detail names the reasons (`weak_key`, `not_read`,
-   `eddsa_point`, `rsa_key`) and the day. Pins that hold a `TRUSTED CERTIFICATE` block and a
+   certificate left out that is not on the path changes nothing; a path that needs one is refused, and the detail names the
+   reasons (`weak_key`, `not_read`, `eddsa_point`, `rsa_key`) and the day. Pins that hold a `TRUSTED CERTIFICATE` block and a
    certificate left out are refused: a subset could drop a refusal. `-auth_level` stays 1 because the keys are already judged:
    level 2 refuses RSA of 1900 to 2047 bits and takes secp256k1. Measured on 2026-12-25 with OpenSSL 3.0.22: until 0.16.0 a
    token was attested with an RSA key of 1024 bits, a key on secp256k1 or one on P-224 as its signer's, an intermediate's or the
    pinned root's, and under a pinned Ed25519 key of small order, under which anyone signs.
+   **Every path of the token is tried** (0.17.0, 25/12/2026). openssl builds the chain on the first untrusted certificate that has
+   the issuer's name and does not go back: with two certificates of one intermediate, one of them under a root that is not
+   pinned, a valid token was refused in one order of the two (measured on 2026-12-25 on 0.16.0, both forms of `sid`). When the
+   check below fails with every certificate of the token, it is made again on each path up from the signer certificate through
+   the token's certificates, that path alone given as untrusted, the shortest first: a certificate is on it when its name is
+   the issuer's and its key verifies the one below (`openssl verify -partial_chain`, at `genTime`). At most 32 certificates of
+   the token are looked at and 256 runs of openssl made; past them the refusal stands. The rules of the check do not change, and the
+   pins stay the only certificates trusted.
    A system policy that allows SHA-1 (Red Hat's `update-crypto-policies`) prevails for SHA-1, not for MD5. The signature of a pinned certificate on which
    the chain ends is no link. openssl goes up through the certificates the token carries before it stops at a pinned
    TSA certificate: a pinned TSA certificate signed with MD5 or SHA-1 ends the chain only when the token does not
@@ -330,8 +336,9 @@ checked by this command, with the same ledger).
 
 ## 11. Amendment of 25/12/2026 (0.17.0)
 
-§5 step 8 judges every key of the TSA's path, step 7 the day of the digest, "The day" says which day. It changes verdicts
-in one direction: a record attested until 0.16.0 is refused (`not_issued_by_pinned_tsa`) when its path needs a key the rule does not
-admit, or (`signature_invalid`) when its token is signed over SHA-512/224 or SHA3-224; from 2029-01-01 also RSA below 3000 bits
-and SHA-224, unless a renewal made before proves the record existed. No reason is added to the closed list; the format and
-the anchor name `cra-lta-time-anchor/1` do not change.
+§5 step 8 judges every key of the TSA's path, step 7 the day of the digest, "The day" says which day. A record attested
+until 0.16.0 is refused (`not_issued_by_pinned_tsa`) when its path needs a key the rule does not admit, or
+(`signature_invalid`) when its token is signed over SHA-512/224 or SHA3-224; from 2029-01-01 also RSA below 3000 bits
+and SHA-224, unless a renewal made before proves the record existed. In the other direction, a valid token that carries
+a second certificate of an intermediate is attested in either order (§5 step 8). No reason is added to the closed list;
+the format and the anchor name `cra-lta-time-anchor/1` do not change.

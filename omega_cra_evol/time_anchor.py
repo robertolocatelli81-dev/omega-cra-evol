@@ -20,14 +20,15 @@ __all__ = ["REASONS", "TimeAnchorNotRun", "make_timestamp_trust_fn"]
 import base64
 import binascii
 import hashlib
+import itertools
 import os
 import re
 import shutil
 import subprocess  # nosec B404 - openssl only, fixed arguments, no shell
-import tempfile
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, Iterator, List, Optional, Sequence, Tuple, Union
 
+from ._nucleo.files import private_tmpdir
 from ._nucleo.openssl import (LOOSE, admitted_certificates, path_key_problem, token_with_admitted_certificates,
                               weak_token_signature)
 from ._nucleo.programs import which_absolute
@@ -314,11 +315,10 @@ def _admitted_pins(pins: bytes, day: str, path: str, timeout: float) -> Tuple[by
     """spec §5 step 8 (0.17.0), rule 6 of omega-nucleo-comune: the pinned certificates whose key is admitted on `day`, and the
     reasons of the others. `pins` as given when every key is admitted; b"" when nothing can be given in a filtered form.
     `path`: a file that holds `pins`"""
-    kept, left = admitted_certificates(pins, at=day)
-    if "not_read" not in left and (kept or not left):
-        return kept if left else pins, left
-    # a block the core does not read, or a file that is not certificates alone: the certificates are those openssl reads
-    # in it, and none when it cannot load one of its blocks
+    if not admitted_certificates(pins, at=day)[1]:
+        return pins, []
+    # the certificates are those openssl reads in the file, and none when it cannot load one of its blocks: the core reads
+    # no file that holds another block
     p = _openssl(["crl2pkcs7", "-nocrl", "-certfile", path, "-outform", "DER"], timeout)
     ders = _token_certificates(p.stdout or b"") if p.returncode == 0 else []
     if not ders:
@@ -347,6 +347,13 @@ def _token_certificates(token_der: bytes) -> List[bytes]:
         return [_tlv(t, v) for tag, val in _signed_data(token_der)[3:] if tag == 0xA0 for t, v in _items(val) if t == 0x30]
     except (TokenRefused, IndexError):
         return []
+
+
+def _without_certificates(token_der: bytes) -> bytes:
+    """the token with no `[0] certificates` in its SignedData: the field is under no signature (RFC 5652 §5.1)"""
+    oid = _items(_one(token_der, 0x30))[0]
+    sd = b"".join(_tlv(t, v) for i, (t, v) in enumerate(_signed_data(token_der)) if t != 0xA0 or i < 3)
+    return _tlv(0x30, _tlv(*oid) + _tlv(0xA0, _tlv(0x30, sd)))
 
 
 def _policies_shape(el: tuple) -> bool:
@@ -590,6 +597,48 @@ def _key_id_anchor(token_der: bytes, signer_der: bytes, pins_pem: bytes, at: int
     return None
 
 
+SEARCH_CERTIFICATES, SEARCH_CALLS = 32, 256   # spec §5 step 8: of one search for another path
+
+
+def _certifies(issuer: bytes, subject: bytes, at: int, tmp: str, timeout: float) -> bool:
+    """`issuer` has the name `subject` (both DER) gives to its issuer, and its key verifies it at `at`, by openssl"""
+    ip, sp = os.path.join(tmp, "link_issuer.pem"), os.path.join(tmp, "link_subject.pem")
+    for path, der in ((ip, issuer), (sp, subject)):
+        with open(path, "wb") as f:
+            f.write(_pem(der))
+    return _openssl(["verify", *LOOSE, "-partial_chain", "-trusted", ip, "-no-CApath", "-no-CAstore", "-attime", str(at), sp],
+                    timeout).returncode == 0
+
+
+def _paths_up(cert: bytes, pool: Sequence[bytes], at: int, tmp: str, timeout: float, each: int) -> Iterator[List[bytes]]:
+    """spec §5 step 8 (0.17.0): the paths up from `cert` through the certificates of the token, the shortest first. Nothing is
+    trusted here: the caller makes its whole check on each, `each` runs of openssl. None after SEARCH_CALLS runs"""
+    pool = [c for c in dict.fromkeys(pool) if c != cert][:SEARCH_CERTIFICATES]
+    issuers: Dict[bytes, List[bytes]] = {}
+    calls, paths = 0, [[]]   # type: int, List[List[bytes]]
+    for path in paths:       # grows while it is read
+        calls += each
+        if calls > SEARCH_CALLS:
+            return
+        yield path
+        top = path[-1] if path else cert
+        if top not in issuers:
+            named = [c for c in pool if c != top and _issued_by_name(c, top)]
+            calls += len(named)
+            if calls > SEARCH_CALLS:
+                return
+            issuers[top] = [c for c in named if _certifies(c, top, at, tmp, timeout)]
+        paths += [path + [c] for c in issuers[top] if c not in path]
+
+
+def _issued_by_name(issuer: bytes, subject: bytes) -> bool:
+    try:
+        tbs = _items(_items(_one(issuer, 0x30))[0][1])
+        return _names_equal(_issuer_serial(subject)[0], _tlv(0x30, tbs[(1 if tbs[0][0] == 0xA0 else 0) + 4][1]))
+    except (TokenRefused, IndexError):
+        return False
+
+
 def _pin_sets(pins: bytes, signer_der: bytes, loads: Callable[[], bool] = lambda: True) -> Iterator[bytes]:
     """spec §5 step 8 (0.15.0): the pinned certificates, then each one alone (with the signer certificate, when that is
     pinned: the token may not carry it). openssl builds the chain on one certificate of the issuer's name and goes no
@@ -614,8 +663,8 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
     log: List[Dict[str, Any]] = []
     proofs: Dict[Tuple[str, str], List[str]] = {}
 
-    def check(rec: Dict[str, Any], day: str, log: List[Dict[str, Any]]) -> Optional[bool]:
-        """steps 1 to 9 on `day`; None, instead of False, when only the day refuses: on an earlier one it could pass"""
+    def check(rec: Dict[str, Any], day: str, log: List[Dict[str, Any]]) -> bool:
+        """steps 1 to 9 on `day`"""
         def no(reason: str, detail: Optional[str] = None) -> bool:
             log.append({"ok": False, "reason": reason, "detail": detail})
             return False
@@ -653,7 +702,7 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
             same_time = False
         if not same_time:
             return no("t_not_gen_time", f"t {rec.get('t')!r}, genTime {gen}")
-        d = tempfile.mkdtemp(prefix="cra-tsa-")
+        d = private_tmpdir("cra-tsa-")   # of its owner alone on Windows too (0.17.0)
         try:
             tp, cp = os.path.join(d, "token.der"), os.path.join(d, "pins.pem")
             with open(tp, "wb") as f:
@@ -675,8 +724,7 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
                 return no("signature_invalid", err.decode("utf-8", "replace").strip()[-200:])
             weak = _weak_signer_digest(der, day)   # §5 step 7 (0.15.0): a signature openssl verified, not made over SHA-2 or SHA-3
             if weak is not None:
-                no("signature_invalid", weak)
-                return None if _weak_signer_digest(der, "1970-01-01") is None else False
+                return no("signature_invalid", weak)
             at = int(gen_time_seconds(gen))
             # §5 step 8: subjectKeyIdentifier, which openssl ts cannot read; more than one ESSCertID (0.13.0), where
             # openssl ts asks every ESSCertID to be in the chain it built, which RFC 2634 §5.4 / RFC 5035 do not ask
@@ -700,18 +748,31 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
             first, gp = None, os.path.join(d, "pins_given.pem")
             with open(gp, "wb") as f:
                 f.write(good)
-            # `openssl verify` exits 1 when it cannot load -CAfile; 0 and 2 are its answers
-            for some in _pin_sets(good, signer[0], lambda: _openssl(["verify", "-partial_chain", "-CAfile", gp, gp],
-                                                                    timeout).returncode in (0, 2)) if good and not weak_signer else ():
+            bare, up = os.path.join(d, "bare.der"), os.path.join(d, "path.pem")
+
+            def tries() -> Iterator[Tuple[bytes, Optional[List[bytes]]]]:
+                """the pins with every certificate of the token (None), then with each path alone"""
+                paths = _paths_up(signer[0], usable, at, d, timeout, len(_pem_ders(good)) + 2)
+                for held in itertools.chain((None,), paths):
+                    # `openssl verify` exits 1 when it cannot load -CAfile; 0 and 2 are its answers
+                    for some in _pin_sets(good, signer[0], lambda: _openssl(["verify", "-partial_chain", "-CAfile", gp, gp],
+                                                                            timeout).returncode in (0, 2)):
+                        yield some, held
+            for some, held in tries() if good and not weak_signer else ():
                 if one_by_one:
-                    why = _key_id_anchor(der, signer[0], some, at, d, timeout, usable)
+                    why = _key_id_anchor(der, signer[0], some, at, d, timeout, usable if held is None else held)
                 else:
                     with open(cp, "wb") as f:
                         f.write(some)
+                    if held is not None:   # the token without its certificates, which are under no signature, and the path
+                        with open(bare, "wb") as f:
+                            f.write(_without_certificates(der))
+                        with open(up, "wb") as f:
+                            f.write(some + b"".join(_pem(c) for c in [signer[0]] + held))
                     # LOOSE is -auth_level 1 -propquery "": no link of the chain signed with MD5 or SHA-1 (spec §5 step 8,
                     # 0.15.0); OpenSSL 1.1.1 accepts SHA-1 at level 1 and does not know the second option
-                    p = _openssl(["ts", "-verify", *LOOSE, "-token_in", "-in", tp, "-digest",
-                                  hashed.hex(), "-CAfile", cp, "-untrusted", cp, "-partial_chain", "-attime", str(at)], timeout)
+                    p = _openssl(["ts", "-verify", *LOOSE, "-token_in", "-in", tp if held is None else bare, "-digest",
+                                  hashed.hex(), "-CAfile", cp, "-untrusted", cp if held is None else up, "-partial_chain", "-attime", str(at)], timeout)
                     ok = p.returncode == 0 and b"Verification: OK" in (p.stdout or b"").splitlines()
                     why = None if ok else (p.stderr or b"").decode("utf-8", "replace").strip()[-200:]
                 if why is None:
@@ -720,8 +781,7 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
             else:
                 if left:
                     first = "%skey not admitted on %s: %s" % (first + "; left out, " if first else "", day, ", ".join(sorted(set(left))))
-                no("not_issued_by_pinned_tsa", first)
-                return None if left and set(left) == {"weak_key"} else False
+                return no("not_issued_by_pinned_tsa", first)
         finally:
             shutil.rmtree(d, ignore_errors=True)
         if rec.get("token_sha3") != hashlib.sha3_256(tok.encode("ascii")).hexdigest():   # NEMESIS 15/11/2026: the
@@ -748,13 +808,14 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
         today = _check_day()
         mine: List[Dict[str, Any]] = []
         ok = check(rec, today, mine)
-        if ok is None:
-            day = proof_day(next(k for k, r in enumerate(lte.records) if r is rec), today)
+        i = next((k for k, r in enumerate(lte.records) if r is rec), None)
+        if not ok and i is not None:
+            day = proof_day(i, today)
             if day < today:
                 mine = []
                 ok = check(rec, day, mine)
         log.extend(mine)
-        return ok is True
+        return ok
 
     setattr(fn, "log", log)   # the closed reason of every answer, in order
     return fn

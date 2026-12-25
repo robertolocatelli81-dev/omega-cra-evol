@@ -155,6 +155,9 @@ is true.
 
 - A statement is signed with the manufacturer's Ed25519 key (a local key or AWS KMS, as `cra sign`). The trust store is
   the one of `cra verify` (`{signer_id: public_key_hex}`).
+- **At most 100 signatures (25/12/2026, omega-cra-evol 0.17.0).** An envelope with more is refused with `envelope_malformed` before its
+  payload is decoded and before any signature is checked: DSSE sets no limit, and each signature costs a check with a key
+  of the trust store, or with all of them. The limit is the one of cryptovalid-opencore's DSSE verifier.
 - **Verification:** the envelope decodes (base64 either alphabet, else refused); `payloadType` equals
   `application/vnd.in-toto+json`; for each signature, a `keyid` narrows the keys tried to the trust store key it names
   (DSSE `protocol.md`: the keyid "may only be used to narrow the selection of possible keys to try"; a `keyid` absent
@@ -199,3 +202,5 @@ the expected refusal reason. Every verifier of this format MUST give the expecte
   refused (changes verdicts: an envelope trusted by 0.12.0 with a `keyid`, or with the broken key sorted after the good
   one, is refused); §4.2, the notice file is read once by the verifier and the producer (no rule changes). The vector
   `small_order_trusted_key` keeps its codes (`weak_key`, `not_trusted`).
+- 25/12/2026 (omega-cra-evol 0.17.0): §5, at most 100 signatures in an envelope; an Ed25519 key of mixed order and an R of
+  small order are refused (changes verdicts: such an envelope was trusted by 0.16.0). The vectors do not change.

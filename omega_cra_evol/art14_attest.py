@@ -46,6 +46,7 @@ PAYLOAD_TYPE = "application/vnd.in-toto+json"
 STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
 REGULATION = "EU 2024/2847 Art. 14"
 MAX_ENVELOPE_BYTES = 4 * 1024 * 1024
+MAX_SIGNATURES = 100   # v0.1 §5 (0.17.0), as cryptovalid-opencore: DSSE sets no limit, and each one costs a check
 
 _STATEMENT_KEYS = ("_type", "subject", "predicateType", "predicate")
 _PRED_KEYS = frozenset({"regulation", "stream", "stage", "product", "glossaryVersion", "noticeRules", "complete",
@@ -521,6 +522,9 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
     out["envelope_unrecognized"] = sorted(k for k in env if k not in ("payload", "payloadType", "signatures"))
     if type(env.get("payload")) is not str or type(env.get("payloadType")) is not str or type(env.get("signatures")) is not list:
         _r(reasons, "envelope_malformed", "payload and payloadType must be strings and signatures a list (DSSE envelope.md)")
+        return out
+    if len(env["signatures"]) > MAX_SIGNATURES:
+        _r(reasons, "envelope_malformed", f"more than {MAX_SIGNATURES} signatures ({len(env['signatures'])})")
         return out
     try:
         payload = b64decode(env["payload"])

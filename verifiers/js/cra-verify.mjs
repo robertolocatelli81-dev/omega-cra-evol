@@ -271,7 +271,18 @@ function signedPayload(side) {
 }
 const L = (layer, status, detail = "") => ({ layer, status, detail });
 
-export function verifyPack(packPath, { ledgerPath = null, trustStore = null, logPubkeyHex = null, requireSources = false } = {}) {
+// An option this verifier does not have, or options that are not an object of names, is the caller's error (TypeError), outside the
+// guard below: passed over in silence, a name written wrongly gave a verdict wider than the one asked for
+function knownOptions(opts, known) {
+  if (Object.prototype.toString.call(opts) !== "[object Object]") throw new TypeError("the options must be an object of names (" + known.join(", ") + ")");
+  const names = Reflect.ownKeys(opts);
+  for (const k in opts) names.push(k);   // the inherited ones too: they would be read
+  for (const k of names) if (!known.includes(k)) throw new TypeError("unknown option " + String(k) + " (this verifier takes " + known.join(", ") + ")");
+}
+const PACK_OPTIONS = ["ledgerPath", "trustStore", "logPubkeyHex", "requireSources"];
+export function verifyPack(packPath, opts = {}) {
+  knownOptions(opts, PACK_OPTIONS);
+  const { ledgerPath = null, trustStore = null, logPubkeyHex = null, requireSources = false } = opts;
   try {
     if (process.env[FAULT_ENV] === "1") throw new Error(`injected internal error (${FAULT_ENV}=1)`);
     return { ...verify(packPath, ledgerPath, trustStore, logPubkeyHex, requireSources), assessed: true };

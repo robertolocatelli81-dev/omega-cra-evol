@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.0 — not released — security: the keys of a TSA's path, and Ed25519 keys and R of a wrong order
+## 0.17.0 — 2026-12-25 — security: the keys of a TSA's path, and Ed25519 keys and R of a wrong order
 
 - **A TSA's path with a key that is too weak (security).** From 0.12.0, the first version that verifies a TSA, to 0.16.0 a seal
   record was attested (`temporal_trust: "verified"`) with an RSA key of 1024 bits, a key on secp256k1 or one on P-224 as the
@@ -9,8 +9,17 @@
   3.0.22). The verifier chooses the pins, so it takes a pinned CA that has, or has under it, such a key; whether a
   public TSA has one was not looked for. Now openssl gets only the certificates whose key is admitted on the day of the check
   (spec/TIME_ANCHOR.md §5 step 8), by rule 6 of omega-nucleo-comune's "A check by openssl"; a record that needs another is
-  `not_issued_by_pinned_tsa` with the reason in the detail. A weak certificate beside the path changes nothing by itself (§5 step 8 says when one
-  above another of the same name still can: a refusal, never an acceptance).
+  `not_issued_by_pinned_tsa` with the reason in the detail. A weak certificate beside the path changes nothing.
+- **Two certificates of one intermediate.** openssl builds on the first certificate with the issuer's name and does not go back: with a
+  cross-certificate of the TSA's intermediate, under a root that is not pinned, listed before the valid one, a valid token was
+  refused (`ts -verify` and the key-id form; accepted in the other order; 0.16.0). The check is now made again on each path up from the signer,
+  at most 32 certificates and 256 runs of openssl (§5 step 8).
+- **At most 100 signatures in an art14 envelope**, `envelope_malformed` past them (spec/art14-filing/v0.1 §5): the number was not bounded.
+- **The temporary folder of the TSA check** is of its owner alone on Windows too: before Python 3.13 the one of `tempfile` takes there
+  the access list of the folder above.
+- **An unknown option of the JavaScript `verifyPack`** throws a `TypeError` that names it (verifiers/README.md). Until 0.16.0 it was passed
+  over: `requireSource: true` on a pack without its sources answered `ok: true`. The command line already refused an unknown flag, and
+  in Python an unknown argument is a `TypeError`; the Go and Rust functions take their arguments by position.
 - **The day.** RSA from 1900 to 2999 bits, and a token signed over SHA-224, are admitted before 2029-01-01. From that day a record
   under them is attested only when a renewal (`cra seal --renew`) whose own token is attested was made before; SHA-512/224 and SHA3-224 are
   admitted on no day. Until 0.16.0 no day was looked at.
@@ -22,8 +31,7 @@
 - **omega-nucleo-comune 0.9.1** (was 0.5.0) in `omega_cra_evol/_nucleo/`; the CI checks the copy against the tag's commit.
 - **Tests.** `tests/test_tsa_keys_20261225.py` and `tests/test_ed25519_order_20261225.py`; the CI runs the second with the Go and
   Rust binaries. `test_level_1_and_not_2` asserted that an intermediate with an RSA key of 1024 bits passes: it now asserts the refusal.
-- **Version.** 0.17.0 because verdicts change; in `pyproject.toml`, `omega_cra_evol/__init__.py` and `action.yml`. The README install
-  lines and `CITATION.cff` still name 0.16.0, the last release, until 0.17.0 is tagged and released.
+- **Version.** 0.17.0 because verdicts change; in `pyproject.toml`, `omega_cra_evol/__init__.py`, `action.yml`, the README and `CITATION.cff`.
 
 ## 0.16.0 — 2026-12-23 — ENISA SRP glossary "Version 1.8" (21/12/2026): i31 is a choice again, with the description it shows
 

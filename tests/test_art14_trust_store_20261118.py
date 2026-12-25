@@ -132,5 +132,22 @@ class TrustStoreWhole(unittest.TestCase):
         self.assertEqual(r["signatures"], [{"index": 0, "keyid": "test-signer", "result": "weak_key"}])
 
 
+@unittest.skipUnless(HAVE_CRYPTO, "needs cryptography")
+class Signatures(unittest.TestCase):
+    def test_at_most_100(self):
+        """spec/art14-filing v0.1 §5 (0.17.0)"""
+        with open(os.path.join(V1, "trust_store.json"), encoding="utf-8") as f:
+            store = json.load(f)
+        with open(os.path.join(V1, "valid_native_early_warning.intoto.json"), encoding="utf-8") as f:
+            env = json.load(f)
+        with tempfile.TemporaryDirectory() as td:
+            p = os.path.join(td, "e.json")
+            for n, want in ((100, True), (101, False), (10000, False)):
+                with open(p, "w", encoding="utf-8", newline="\n") as f:
+                    json.dump(dict(env, signatures=env["signatures"] * n), f)
+                r = verify_envelope(p, store)
+                self.assertEqual((r["trusted"], [x["code"] for x in r["reasons"]][:1]), (want, [] if want else ["envelope_malformed"]))
+
+
 if __name__ == "__main__":
     unittest.main()

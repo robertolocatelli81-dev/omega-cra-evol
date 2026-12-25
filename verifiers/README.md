@@ -19,6 +19,9 @@ node verifiers/js/cra-verify.mjs pack.json [--ledger l.jsonl] [--trust-store tru
 ./cra-verify pack.json …                      # Go / Rust binaries
 ```
 
+From JavaScript, `verifyPack(path, options)` takes the options `ledgerPath`, `trustStore`, `logPubkeyHex` and `requireSources`. An option of
+another name, or options that are not an object, is the caller's error and throws a `TypeError` that names it (0.17.0): it is never a receipt.
+
 **Notices (2026-11-12).** The three verifiers check the chain, the record digests, the anchor, the signatures and the tip;
 none of them reads the SRP fields of a notice or the glossary it was built under — `cra check-notice` (Python) does
 that. A `cra_srp_notice` record is digested as written, so the `glossary_version` key added on 2026-11-12 needs no

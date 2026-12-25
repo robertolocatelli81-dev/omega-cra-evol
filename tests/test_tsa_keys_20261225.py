@@ -24,6 +24,7 @@ P256 = ("ec", "ec_paramgen_curve:P-256")
 WEAK = {"RSA 1024": ("rsa", "rsa_keygen_bits:1024"), "secp256k1": ("ec", "ec_paramgen_curve:secp256k1"),
         "P-224": ("ec", "ec_paramgen_curve:secp224r1")}
 FORMS = ("serial", "serial, a list of ESSCertIDs", "key id")   # the first goes through `ts -verify`, the others through `verify`
+NO_LIST = (FORMS[0], FORMS[2])                # the list names the intermediate, so no other is used
 GOOD = {"RSA 2048": ("rsa", "rsa_keygen_bits:2048"), "RSA 3072": ("rsa", "rsa_keygen_bits:3072"), "P-384": ("ec", "ec_paramgen_curve:P-384")}
 
 
@@ -65,6 +66,15 @@ def with_certificates(token, ders):
     return K.der(0x30, K.der(*ci[0]) + K.der(0xA0, K.der(0x30, b"".join(K.der(t, v) for t, v in sd))))
 
 
+def cross(path, by, name="cross", subject="x-ca", days="3"):
+    """a certificate for the key of the intermediate of `path`, by `by`.crt and .key, as DER"""
+    j = path.j
+    K._run("openssl", "req", "-new", "-key", j("ca.key"), "-out", j(name + ".csr"), "-subj", "/CN=" + subject, "-config", j("req.cnf"))
+    K._run("openssl", "x509", "-req", "-in", j(name + ".csr"), "-CA", by + ".crt", "-CAkey", by + ".key", "-set_serial", "21",
+           "-sha256", "-days", days, "-extfile", j("ext.cnf"), "-extensions", "v3_ca", "-out", j(name + ".crt"))
+    return K.first_der(j(name + ".crt"))
+
+
 @K.NEEDS
 class TsaKeys(unittest.TestCase):
     def setUp(self):
@@ -77,8 +87,8 @@ class TsaKeys(unittest.TestCase):
         self.assertEqual([e["ok"] for e in fn.log], got)            # one entry for each answer
         return got, fn.log
 
-    def check(self, path, pins, want, change=lambda t: t, says=None):
-        for form in FORMS:
+    def check(self, path, pins, want, change=lambda t: t, says=None, forms=FORMS):
+        for form in forms:
             got, log = self.answers(path.seal(LongTermEvidence(K.D), form, change), pins)
             self.assertEqual((got, log[0]["reason"]), ([want], None if want else "not_issued_by_pinned_tsa"), (form, log))
             if says:
@@ -115,6 +125,70 @@ class TsaKeys(unittest.TestCase):
         self.check(weak_root, [weak_root.j("ca.crt")], True)
         root = K.first_der(weak_root.j("root.crt"))                   # so it does when the token carries that root
         self.check(weak_root, [weak_root.j("ca.crt")], True, change=lambda t: with_certificates(t, TA._token_certificates(t) + [root]))
+
+    def test_two_certificates_of_one_intermediate(self):
+        """a cross-certificate under a root that is not pinned, or whose key is not admitted, beside the valid one: each order, and
+        with a certificate that the intermediate and another certify in a circle. 0.16.0 refused it when it came first under a root not pinned"""
+        p, other, weak = Path(self.td), Path(self.td), Path(self.td, root=WEAK["RSA 1024"])
+        j = p.j
+        root = j("root.crt")
+        for by, pins in ((other, [root]), (weak, [root, weak.j("root.crt")]), (weak, [weak.j("root.crt"), root])):
+            c = cross(p, by.j("root"))
+            for change in (lambda t: with_certificates(t, [c] + TA._token_certificates(t)),
+                           lambda t: with_certificates(t, TA._token_certificates(t) + [c])):
+                self.check(p, pins, True, change=change)
+                self.check(p, [by.j("root.crt")], by is other, change=change, forms=NO_LIST)
+                self.check(p, [Path(self.td).j("root.crt")], False, change=change)
+        K._run("openssl", "req", "-new", "-x509", "-key", j("ca.key"), "-out", j("ring.crt"), "-subj", "/CN=x-ring", "-days", "2",
+               "-config", j("req.cnf"), "-extensions", "v3_ca")
+        for n in ("ring", "a"):
+            shutil.copy(j("ca.key"), j(n + ".key"))
+        a = cross(p, j("ring"), "a")                                  # x-ca, by x-ring
+        b = cross(p, j("a"), "b", "x-ring")                           # x-ring, by x-ca
+        self.check(p, [root], True, change=lambda t: with_certificates(t, [a, b] + TA._token_certificates(t)))
+
+    def test_the_search_for_a_path_has_an_end(self):
+        p, other = Path(self.td), Path(self.td)
+        many = [cross(p, other.j("root"), days=str(3 + n)) for n in range(TA.SEARCH_CERTIFICATES)]
+        good, tsa = K.first_der(p.j("ca.crt")), K.first_der(p.j("tsa.crt"))
+        for pool, want in ((many[1:] + [good], True), (many + [good], False)):
+            self.check(p, [p.j("root.crt")], want, change=lambda t: with_certificates(t, [tsa] + pool), forms=NO_LIST)
+        self.assertEqual((TA.SEARCH_CERTIFICATES, TA.SEARCH_CALLS), (32, 256))        # the numbers of the specification
+        self.assertIs(TA._issued_by_name(b"0\0", good), False)
+        links = []
+        with mock.patch.object(TA, "_certifies", lambda *a: links.append(a) is None), mock.patch.object(TA, "_issued_by_name", return_value=True):
+            for each, paths, tried in ((257, 0, 0), (256, 1, 0), (224, 1, 32), (100, 2, 32), (3, 8, 218)):   # each certifies each: no end
+                links.clear()
+                got = sum(1 for _ in TA._paths_up(tsa, many, 0, self.td, 5, each))
+                self.assertEqual((got, len(links)), (paths, tried), each)
+
+    def test_a_valid_token_takes_one_check(self):
+        p, runs, real = Path(self.td), [], TA._openssl
+        with mock.patch.object(TA, "_openssl", lambda a, *r, **k: (runs.append(a[0]), real(a, *r, **k))[1]):
+            self.check(p, [p.j("root.crt")], True, forms=FORMS[:1])
+        self.assertEqual(runs.count("ts"), 1, runs)
+
+    def test_a_refusal_is_judged_once_without_a_proof(self):
+        """the last record, or one the next of which is of today: no second check"""
+        p, lte, seen = Path(self.td), LongTermEvidence(K.D), []
+        for _ in range(2):
+            p.seal(lte, FORMS[0])
+        with mock.patch.object(TA, "token_with_admitted_certificates", lambda *a, **k: seen.append(k["at"])):
+            fn = TA.make_timestamp_trust_fn(lte, [p.j("root.crt")])
+            self.assertEqual([fn(lte.records[1]), len(seen)], [False, 2])   # once for the record, once for the day of the first
+            self.assertEqual([fn(lte.records[0]), len(seen)], [False, 3])
+
+    def test_the_folder_is_of_its_owner_alone(self):
+        p, seen, real = Path(self.td), [], TA.private_tmpdir
+
+        def folder(prefix):
+            seen.append(real(prefix))
+            if os.name != "nt":
+                self.assertEqual(os.stat(seen[-1]).st_mode & 0o077, 0)
+            return seen[-1]
+        with mock.patch.object(TA, "private_tmpdir", folder):
+            self.check(p, [p.j("root.crt")], True)
+        self.assertEqual([len(seen), any(map(os.path.exists, seen))], [len(FORMS), False])
 
     def test_a_key_anyone_signs_under(self):
         """a pinned root with the Ed25519 key 01||0^31, of small order, "signs" the certificate of a TSA with the signature
