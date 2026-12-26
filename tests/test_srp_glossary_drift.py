@@ -3,7 +3,8 @@
 check exits 0 on the same glossary, 1 with a readable diff on any change, 2 when there is no glossary to read. The saved
 pages are ENISA's CRA SRP Glossary of 21/10/2026 as fetched on 12/11/2026, of 27/11/2026 as fetched on 30/11/2026 and of
 21/12/2026 as fetched on 23/12/2026 (tests/fixtures/enisa/, reproduction authorised with acknowledgement of the source)."""
-import hashlib, io, os, re, shutil, subprocess, sys, tempfile, unittest
+import contextlib, hashlib, http.client, io, os, re, shutil, subprocess, sys, tempfile, unittest
+from unittest import mock
 
 ROOT = os.path.dirname(os.path.dirname(os.path.abspath(__file__)))
 sys.path.insert(0, os.path.join(ROOT, "scripts"))
@@ -81,6 +82,15 @@ class TestDriftCheck(unittest.TestCase):
             self.assertEqual(r.returncode, 2, r.stdout); self.assertIn("FETCH FAILED", r.stdout)
         finally:
             shutil.rmtree(d, ignore_errors=True)
+
+    def test_an_answer_cut_short_is_2(self):
+        """http.client.IncompleteRead is no OSError: it left with a traceback, whose exit code 1 says "the glossary differs" """
+        for e in (http.client.IncompleteRead(b"<html>"), http.client.BadStatusLine("x")):
+            with mock.patch.object(srp_glossary.urllib.request, "urlopen", side_effect=e) as get, \
+                    mock.patch("time.sleep"), contextlib.redirect_stdout(io.StringIO()) as out:
+                self.assertEqual(srp_glossary.main(["check"]), 2)
+            self.assertIn("FETCH FAILED", out.getvalue())
+            self.assertEqual(get.call_count, 3)                       # tried again, as for a network error
 
     def test_workflow_is_pinned_read_only_and_runs_the_check(self):
         with open(os.path.join(ROOT, ".github", "workflows", "srp-glossary-drift.yml"), encoding="utf-8") as f:

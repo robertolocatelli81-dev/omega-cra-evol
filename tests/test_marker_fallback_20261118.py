@@ -122,7 +122,7 @@ def _marker(rnd, depth=0):
         f"{_marker(rnd, depth + 1)}{j}{_marker(rnd, depth + 1)}"
 
 
-def _defined(atom_field, op, const):
+def _defined(atom_field, op):
     """the spec's subset where the fallback must answer a boolean"""
     if op in ("in", "not in"):
         return True
@@ -151,7 +151,7 @@ class Differential(unittest.TestCase):
             op = rnd.choice([o for o in OPS if o not in ("~=", "===")])
             m = f"{field} {op} {_const(rnd, field)}"
             want, got = reference(m), fallback(m)
-            if got is None and want is not None and _defined(field, op, None):
+            if got is None and want is not None and _defined(field, op):
                 none_on_defined.append(m)
             elif got is not None and got != want:
                 wrong.append((m, want, got))

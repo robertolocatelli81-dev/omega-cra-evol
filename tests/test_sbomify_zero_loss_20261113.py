@@ -58,18 +58,6 @@ class _Fixtures:
     def setUpClass(cls):
         cls.fx = fixtures()
 
-    def test_fixture_bytes_are_the_measured_ones(self):
-        with open(os.path.join(FIX, "SHA256SUMS"), encoding="utf-8") as f:
-            sums = dict(reversed(l.split("  ", 1)) for l in f.read().splitlines())
-        names = sorted(os.path.basename(p) for p in glob.glob(os.path.join(FIX, "*.json")))
-        self.assertEqual(len(names), 12)                     # 3 reports + 9 filings
-        for n in names + ["GENERATED.md"]:
-            with open(os.path.join(FIX, n), "rb") as f:
-                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), sums[n], n)
-        self.assertEqual(len(self.fx), 9)
-        self.assertEqual({f["stage"] for *_, f in self.fx},
-                         {"early_warning", "notification", "intermediate", "final_report", "users_informed"})
-
 
 def _si():
     from omega_cra_evol import sbomify_import
@@ -96,6 +84,18 @@ def accounted(si, placed, kind):
 
 
 class TestEveryPairAccountedOnce(_Fixtures, unittest.TestCase):
+    def test_fixture_bytes_are_the_measured_ones(self):
+        with open(os.path.join(FIX, "SHA256SUMS"), encoding="utf-8") as f:
+            sums = dict(reversed(l.split("  ", 1)) for l in f.read().splitlines())
+        names = sorted(os.path.basename(p) for p in glob.glob(os.path.join(FIX, "*.json")))
+        self.assertEqual(len(names), 12)                     # 3 reports + 9 filings
+        for n in names + ["GENERATED.md"]:
+            with open(os.path.join(FIX, n), "rb") as f:
+                self.assertEqual(hashlib.sha256(f.read()).hexdigest(), sums[n], n)
+        self.assertEqual(len(self.fx), 9)
+        self.assertEqual({f["stage"] for *_, f in self.fx},
+                         {"early_warning", "notification", "intermediate", "final_report", "users_informed"})
+
     def test_every_pair_in_exactly_one_place_and_nothing_unmapped(self):
         si = _si()
         for rp, rep, fp, filing in self.fx:

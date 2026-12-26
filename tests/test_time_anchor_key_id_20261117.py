@@ -681,6 +681,7 @@ class Generative(unittest.TestCase):
             fn = TA.make_timestamp_trust_fn(lte, [self.lab.ca])
             ok = fn(r)
             self.assertIsInstance(ok, bool)
+            self.assertIs(ok, fn.log[-1]["reason"] is None, (path, how))
             self.assertIn(fn.log[-1]["reason"], (None,) + TA.REASONS, (path, how))
             seen.add(fn.log[-1]["reason"])
         self.assertIn("not_issued_by_pinned_tsa", seen)   # mutations reached step 8

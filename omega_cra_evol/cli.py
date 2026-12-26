@@ -341,6 +341,15 @@ class _Parser(argparse.ArgumentParser):
             _say(message)
 
 
+def _refuse_empty(p: argparse.ArgumentParser, parser: argparse.ArgumentParser, a: argparse.Namespace, where: str) -> None:
+    """0.17.0: an optional option given "" (an unset variable of a script), or "--", which argparse makes a [] on
+    some versions of Python (3.9 to 3.11), passed for "not given": what it asks for was left out in silence"""
+    for act in parser._actions:
+        v = getattr(a, act.dest, None) if act.option_strings else None
+        if v is not act.default and (act.nargs is None and v == [] or v == "" and not act.required or isinstance(v, list) and [] in v):
+            p.error(f"{where}{act.option_strings[-1]} needs a value (got {'' if v == '' else '--'!r})")
+
+
 def _load_json(path: str) -> Any:
     from .ledger import parse_line, read_regular   # a regular file within the bound (a FIFO or a device is refused unread); no duplicate key
     return parse_line(read_regular(path).decode("utf-8"))
@@ -373,7 +382,8 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
         except (ValueError, OSError) as e:
             p.error(f"verify-seal --tsa-cert: {e}")
     try:
-        now = parse_utc(a.at).timestamp() if a.at else datetime.now(timezone.utc).timestamp()
+        when = parse_utc(a.at) if a.at else datetime.now(timezone.utc)
+        now = when.timestamp()
     except (ValueError, TypeError) as e:
         p.error(f"verify-seal --at: {e}")
     if not os.path.isfile(a.ledger):
@@ -447,7 +457,7 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
                                                        and not all(map(_sig_unchecked, s["verify"]["reasons"]))))]
     for s in seals:
         s.pop("failed_without_openssl", None)
-    _p({"ok": ok, "ledger": ledger, "at": datetime.fromtimestamp(now, timezone.utc).isoformat(timespec="seconds"), "seals": seals})
+    _p({"ok": ok, "ledger": ledger, "at": when.isoformat(timespec="seconds"), "seals": seals})
     return 0 if ok else (1 if failed else 74)     # a seal that fails on what openssl is not needed for is 1, not 74
 
 
@@ -613,6 +623,7 @@ def _main(argv: List[str] = None) -> int:
     for sp_ in sub.choices.values():
         sp_.allow_abbrev = False          # subparsers do not inherit it: `--require-source` must not become `--require-sources`
     a = p.parse_args(argv)
+    _refuse_empty(p, sub.choices[a.cmd], a, a.cmd + ": ")
 
     if a.cmd == "keygen":
         try:

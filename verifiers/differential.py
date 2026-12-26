@@ -46,6 +46,7 @@ def unreadable(path):
 
 
 NO_FIFO = "Windows has no FIFO in a folder (named pipes live under \\\\.\\pipe\\ only): no equivalent at this path"
+from omega_cra_evol._nucleo.programs import which_absolute
 from omega_cra_evol.canonical import sha3_hex
 from omega_cra_evol.locker import EvidenceLocker
 from omega_cra_evol.signing import keygen, load_key, sign_pack, sidecar_path
@@ -89,7 +90,7 @@ def build_with_source(d, tamper=None):
     """ledger with an INGESTED SBOM whose generator document is stored next to it (source-documents layer);
     tamper: None | "bytes" (one byte appended to the stored document) | "absent" (stored document removed)."""
     keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key"))
-    src = os.path.join(d, "syft.cdx.json"); json.dump(CDX_DOC, open(src, "w"))
+    src = os.path.join(d, "syft.cdx.json"); json.dump(CDX_DOC, open(src, "w", encoding="utf-8", newline="\n"))
     lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "prodotto-ü", "1", tip_key=key)
     rec = lk.record_sbom(sbom_from_cyclonedx(src, "prodotto-ü", "1"), source_path=src)
     pack = os.path.join(d, "p.json"); lk.evidence_pack(pack)
@@ -114,7 +115,7 @@ def build_with_raw_source(d, value):
 
 
 def rehash(pack):
-    p = json.load(open(pack)); p.pop("pack_sha3"); p["pack_sha3"] = sha3_hex(p); json.dump(p, open(pack, "w")); return p
+    p = json.load(open(pack, encoding="utf-8")); p.pop("pack_sha3"); p["pack_sha3"] = sha3_hex(p); json.dump(p, open(pack, "w", encoding="utf-8", newline="\n")); return p
 
 
 def cases(base):
@@ -126,20 +127,20 @@ def cases(base):
     case("intact_unsigned", lambda d: build(d)[3] and None)
     case("signed", lambda d: build(d, sign=True)[3] and None)
     def trusted(d):
-        lk, key, pack, pk = build(d, sign=True); json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        lk, key, pack, pk = build(d, sign=True); json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("signed_trusted", trusted)
     def wrong_trust(d):
-        build(d, sign=True); json.dump({"acme-ci": "00" * 32}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        build(d, sign=True); json.dump({"acme-ci": "00" * 32}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("signed_wrong_trust", wrong_trust)
     def unsigned_trust(d):
-        build(d); json.dump({"acme-ci": "00" * 32}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        build(d); json.dump({"acme-ci": "00" * 32}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("unsigned_with_trust_store", unsigned_trust)
     def with_key(d):
         lk, key, pack, pk = build(d); return {"key": key[1]}
     case("tip_intact", with_key)
     def truncated(d):
         lk, key, pack, pk = build(d); lk.record_vulnerability(VulnerabilityRecord("prodotto-ü", "CVE-2026-2", False, AW))
-        p = os.path.join(d, "l.jsonl"); lines = open(p).read().splitlines(); open(p, "w").write("\n".join(lines[:-1]) + "\n"); return {"key": key[1]}
+        p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines(); open(p, "w", encoding="utf-8", newline="\n").write("\n".join(lines[:-1]) + "\n"); return {"key": key[1]}
     case("tip_tail_truncated", truncated)
     def unsealed(d):
         lk, key, pack, pk = build(d); lk2 = EvidenceLocker(os.path.join(d, "l.jsonl"), "prodotto-ü", "1"); lk2.record_vulnerability(VulnerabilityRecord("prodotto-ü", "CVE-2026-3", False, AW)); return {"key": key[1]}
@@ -151,42 +152,42 @@ def cases(base):
         lk, key, pack, pk = build(d); os.remove(os.path.join(d, "l.jsonl")); return {"key": key[1]}
     case("log_key_but_ledger_missing", ledger_missing_key)
     def tampered(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["product_id"] = "x"; json.dump(j, open(p, "w"))
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["product_id"] = "x"; json.dump(j, open(p, "w", encoding="utf-8", newline="\n"))
     case("pack_field_tampered", tampered)
     def rehashed(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["product_id"] = "x"; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["product_id"] = "x"; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("pack_rehashed_anchor_mismatch", rehashed)
     def record_broken(d):
-        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p).read().splitlines(); e = json.loads(lines[0]); e["data"]["vuln_id"] = "CVE-9"
-        lines[0] = json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True); open(p, "w").write("\n".join(lines) + "\n")
+        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines(); e = json.loads(lines[0]); e["data"]["vuln_id"] = "CVE-9"
+        lines[0] = json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True); open(p, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     case("record_content_broken", record_broken)
     def relinked(d):
-        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p).read().splitlines(); e = json.loads(lines[1]); e["prev_hash"] = "ab" * 32
-        lines[1] = json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True); open(p, "w").write("\n".join(lines) + "\n")
+        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines(); e = json.loads(lines[1]); e["prev_hash"] = "ab" * 32
+        lines[1] = json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True); open(p, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     case("chain_relinked", relinked)
     def side_signer(d):
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s["signer_id"] = "TUV"; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s["signer_id"] = "TUV"; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_signer_changed", side_signer)
     def side_fp(d):
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s["fingerprint"] = "0123456789abcdef"; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s["fingerprint"] = "0123456789abcdef"; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_fingerprint_changed", side_fp)
     def entries_wrong(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["ledger_entries"] = 99; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["ledger_entries"] = 99; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("ledger_entries_wrong", entries_wrong)
     def snapshot_false_alone(d):
-        lk, key, pack, pk = build(d); j = json.load(open(pack)); j["verification"]["chain_ok"] = False; json.dump(j, open(pack, "w")); rehash(pack); os.remove(os.path.join(d, "l.jsonl"))
+        lk, key, pack, pk = build(d); j = json.load(open(pack, encoding="utf-8")); j["verification"]["chain_ok"] = False; json.dump(j, open(pack, "w", encoding="utf-8", newline="\n")); rehash(pack); os.remove(os.path.join(d, "l.jsonl"))
     case("snapshot_false_pack_alone", snapshot_false_alone)
     def nan_line(d):
-        build(d); open(os.path.join(d, "l.jsonl"), "a").write('{"idx": 3, "ts": "x", "prev_hash": "y", "data": {"x": NaN}, "self_hash": "z"}\n')
+        build(d); open(os.path.join(d, "l.jsonl"), "a", encoding="utf-8", newline="\n").write('{"idx": 3, "ts": "x", "prev_hash": "y", "data": {"x": NaN}, "self_hash": "z"}\n')
     case("nan_line", nan_line)
     def dup_line(d):
-        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p).read().splitlines(); lines[0] = lines[0][:-1] + ',"data":{"k":"evil"}}'; open(p, "w").write("\n".join(lines) + "\n")
+        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines(); lines[0] = lines[0][:-1] + ',"data":{"k":"evil"}}'; open(p, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     case("duplicate_key_line", dup_line)
     def empty(d):
-        build(d); open(os.path.join(d, "l.jsonl"), "w").close()
+        build(d); open(os.path.join(d, "l.jsonl"), "w", encoding="utf-8", newline="\n").close()
     case("empty_ledger", empty)
     def pack_list(d):
-        build(d); open(os.path.join(d, "p.json"), "w").write("[]")
+        build(d); open(os.path.join(d, "p.json"), "w", encoding="utf-8", newline="\n").write("[]")
     case("pack_is_a_list", pack_list)
     def alone(d):
         build(d); os.remove(os.path.join(d, "l.jsonl"))
@@ -198,7 +199,7 @@ def cases(base):
         build(d); os.makedirs(os.path.join(d, "elsewhere")); shutil.move(os.path.join(d, "l.jsonl"), os.path.join(d, "elsewhere", "l.jsonl")); return {"ledger": os.path.join(d, "elsewhere", "l.jsonl")}
     case("explicit_ledger_path", explicit_ledger)
     def traversal(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["ledger_file"] = "../../l.jsonl"; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["ledger_file"] = "../../l.jsonl"; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("ledger_file_traversal", traversal)
     case("sbom_source_intact", lambda d: build_with_source(d))
     case("sbom_source_bytes_tampered", lambda d: build_with_source(d, "bytes"))
@@ -225,50 +226,50 @@ def cases(base):
         build_with_source(d); os.remove(os.path.join(d, "l.jsonl"))
     case("sources_required_but_ledger_missing", sources_required_ledger_missing, require_sources=True)
     def dup_in(path, key, evil):
-        t = open(path).read(); i = t.index('"' + key + '"'); open(path, "w").write(t[:i] + '"' + key + '":' + json.dumps(evil) + "," + t[i:])
+        t = open(path, encoding="utf-8").read(); i = t.index('"' + key + '"'); open(path, "w", encoding="utf-8", newline="\n").write(t[:i] + '"' + key + '":' + json.dumps(evil) + "," + t[i:])
     def pack_dup(d):
         build(d); dup_in(os.path.join(d, "p.json"), "product_id", "EVIL")                 # first value EVIL, true value after
     case("pack_duplicate_key", pack_dup)
     def side_dup(d):
         lk, key, pack, pk = build(d, sign=True); dup_in(str(sidecar_path(pack)), "signer_id", "TUV")
-        json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("sidecar_duplicate_key", side_dup)
     def tip_dup(d):
         lk, key, pack, pk = build(d); dup_in(os.path.join(d, "l.jsonl.tip.json"), "entries", 1); return {"key": key[1]}
     case("tip_duplicate_key", tip_dup)
     def tip_kind(d):
-        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p)); t["kind"] = "other/1"; json.dump(t, open(p, "w")); return {"key": key[1]}
+        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p, encoding="utf-8")); t["kind"] = "other/1"; json.dump(t, open(p, "w", encoding="utf-8", newline="\n")); return {"key": key[1]}
     case("tip_kind_rewritten", tip_kind)
     def tip_logkey(d):
-        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p)); t["log_pubkey_hex"] = "22" * 32; json.dump(t, open(p, "w")); return {"key": key[1]}
+        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p, encoding="utf-8")); t["log_pubkey_hex"] = "22" * 32; json.dump(t, open(p, "w", encoding="utf-8", newline="\n")); return {"key": key[1]}
     case("tip_log_key_rewritten", tip_logkey)
     def floaty(path, key, val):
-        t = open(path).read(); i = t.index('"' + key + '":'); j = i + len(key) + 3; k = j
+        t = open(path, encoding="utf-8").read(); i = t.index('"' + key + '":'); j = i + len(key) + 3; k = j
         while t[k] not in ",}": k += 1
-        open(path, "w").write(t[:j] + val + t[k:])
+        open(path, "w", encoding="utf-8", newline="\n").write(t[:j] + val + t[k:])
     def pack_float(d):
         build(d); floaty(os.path.join(d, "p.json"), "retention_years", "10.0")     # JSON.parse would give 10 and the digest would match
     case("pack_float_integral", pack_float)
     def ledger_float(d):
-        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p).read().splitlines(); lines[0] = lines[0].replace('"idx":0', '"idx":0.0', 1); open(p, "w").write("\n".join(lines) + "\n")
+        build(d); p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines(); lines[0] = lines[0].replace('"idx":0', '"idx":0.0', 1); open(p, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     case("ledger_line_float_integral", ledger_float)
     def tip_float(d):
         lk, key, pack, pk = build(d); floaty(os.path.join(d, "l.jsonl.tip.json"), "entries", "3.0"); return {"key": key[1]}
     case("tip_entries_float", tip_float)
     def side_fp_int(d):
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s["fingerprint"] = 123; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s["fingerprint"] = 123; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_fingerprint_is_int", side_fp_int)
     def pack_not_utf8(d):
         build(d); p = os.path.join(d, "p.json"); b = open(p, "rb").read(); open(p, "wb").write(b.replace(b'"kind"', b'"k\xffnd"', 1))
     case("pack_not_utf8", pack_not_utf8)
     def trust_dup(d):
-        lk, key, pack, pk = build(d, sign=True); open(os.path.join(d, "trust.json"), "w").write('{"acme-ci": "' + "00" * 32 + '", "acme-ci": "' + key[1] + '"}'); return {"trust": os.path.join(d, "trust.json")}
+        lk, key, pack, pk = build(d, sign=True); open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n").write('{"acme-ci": "' + "00" * 32 + '", "acme-ci": "' + key[1] + '"}'); return {"trust": os.path.join(d, "trust.json")}
     case("trust_store_duplicate_key", trust_dup)
     def trust_list(d):
-        build(d, sign=True); open(os.path.join(d, "trust.json"), "w").write("[]"); return {"trust": os.path.join(d, "trust.json")}
+        build(d, sign=True); open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n").write("[]"); return {"trust": os.path.join(d, "trust.json")}
     case("trust_store_not_object", trust_list)
     def trust_int(d):
-        build(d, sign=True); open(os.path.join(d, "trust.json"), "w").write('{"acme-ci": 5}'); return {"trust": os.path.join(d, "trust.json")}
+        build(d, sign=True); open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n").write('{"acme-ci": 5}'); return {"trust": os.path.join(d, "trust.json")}
     case("trust_store_value_not_string", trust_int)
     def relocated_with_sources(d):
         build_with_source(d); os.makedirs(os.path.join(d, "elsewhere")); shutil.move(os.path.join(d, "l.jsonl"), os.path.join(d, "elsewhere", "l.jsonl"))
@@ -278,7 +279,7 @@ def cases(base):
         build_with_source(d); os.makedirs(os.path.join(d, "elsewhere")); shutil.move(os.path.join(d, "l.jsonl"), os.path.join(d, "elsewhere", "l.jsonl")); return {"ledger": os.path.join(d, "elsewhere", "l.jsonl"), "require_sources": True}
     case("explicit_ledger_path_sources_left_behind", relocated_without_sources)
     def tip_field(d, key, val):
-        lk, k, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p)); t[key] = val; json.dump(t, open(p, "w")); return {"key": k[1]}
+        lk, k, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p, encoding="utf-8")); t[key] = val; json.dump(t, open(p, "w", encoding="utf-8", newline="\n")); return {"key": k[1]}
     case("tip_entries_is_string", lambda d: tip_field(d, "entries", "3"))
     case("tip_entries_is_bool", lambda d: tip_field(d, "entries", True))
     case("tip_log_key_empty", lambda d: tip_field(d, "log_pubkey_hex", ""))          # "" = absent (cryptovalid profile): PASS everywhere
@@ -286,7 +287,7 @@ def cases(base):
     case("tip_log_key_null", lambda d: tip_field(d, "log_pubkey_hex", None))
     case("tip_ts_non_ascii", lambda d: tip_field(d, "ts", "2026-09-20T10:00:00+0\u00e900"))
     def side_field(d, key, val):
-        lk, k, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s[key] = val; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, k, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s[key] = val; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_pubkey_non_ascii", lambda d: side_field(d, "public_key_hex", "a\u00e9a"))
     case("sidecar_signature_non_ascii", lambda d: side_field(d, "signature_hex", "a\u00e9a"))
     def signer_id_int(d):   # signed by the legitimate key holder through the library internals with a non-string signer_id
@@ -294,27 +295,27 @@ def cases(base):
         keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key")); sk, pk = key
         lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "prodotto-ü", "1", tip_key=key)
         lk.record_vulnerability(VulnerabilityRecord("prodotto-ü", "CVE-2026-1", True, AW)); pack = os.path.join(d, "p.json"); lk.evidence_pack(pack)
-        pj = json.load(open(pack)); side = {"signer_id": 5, "public_key_hex": pk, "alg": "Ed25519", "signed_pack_sha3": pack_digest(pj), "signed_utc": AW}
-        side["signature_hex"] = sk.sign(signed_payload(side)).hex(); json.dump(side, open(sidecar_path(pack), "w"))
-        json.dump({"5": pk}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        pj = json.load(open(pack, encoding="utf-8")); side = {"signer_id": 5, "public_key_hex": pk, "alg": "Ed25519", "signed_pack_sha3": pack_digest(pj), "signed_utc": AW}
+        side["signature_hex"] = sk.sign(signed_payload(side)).hex(); json.dump(side, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
+        json.dump({"5": pk}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("sidecar_signer_id_not_string", signer_id_int)
     def signed_on(d, utc):   # 26/09/2026: a signature dated on an instant that does not exist, signed by the key holder
         from omega_cra_evol.signing import signed_payload, pack_digest
         keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key")); sk, pk = key
         lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "prodotto-ü", "1", tip_key=key)
         lk.record_vulnerability(VulnerabilityRecord("prodotto-ü", "CVE-2026-1", True, AW)); pack = os.path.join(d, "p.json"); lk.evidence_pack(pack)
-        pj = json.load(open(pack)); side = {"signer_id": "acme-ci", "public_key_hex": pk, "alg": "Ed25519", "signed_pack_sha3": pack_digest(pj), "signed_utc": utc}
-        side["signature_hex"] = sk.sign(signed_payload(side)).hex(); json.dump(side, open(sidecar_path(pack), "w"))
+        pj = json.load(open(pack, encoding="utf-8")); side = {"signer_id": "acme-ci", "public_key_hex": pk, "alg": "Ed25519", "signed_pack_sha3": pack_digest(pj), "signed_utc": utc}
+        side["signature_hex"] = sk.sign(signed_payload(side)).hex(); json.dump(side, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     for tag, utc in (("feb30", "2026-02-30T10:00:00+00:00"), ("hour24", "2026-09-26T24:00:00Z"), ("month13", "2026-13-01T00:00:00Z"),
                      ("offset_24h", "2026-09-26T10:00:00+24:00"), ("leap_day_2024", "2024-02-29T10:00:00Z")):
         case(f"sidecar_signed_utc_{tag}", lambda d, u=utc: signed_on(d, u))
     def no_pack_sha3(d):   # pack without pack_sha3 next to an anchor record without anchored_pack_sha3: nothing may match "nothing"
         from omega_cra_evol.locker import _bind
         lk, key, pack, pk = build(d); lk.ledger.append(_bind({"kind": "cra_pack_anchor", "pack_file": "p.json"}))
-        j = json.load(open(pack)); del j["pack_sha3"]; json.dump(j, open(pack, "w"))
+        j = json.load(open(pack, encoding="utf-8")); del j["pack_sha3"]; json.dump(j, open(pack, "w", encoding="utf-8", newline="\n"))
     case("pack_without_sha3_anchor_without_hash", no_pack_sha3)
     def crlf(d):
-        build(d); p = os.path.join(d, "l.jsonl"); t = open(p).read(); open(p, "w", newline="").write(t.replace("\n", "\r\n"))
+        build(d); p = os.path.join(d, "l.jsonl"); t = open(p, encoding="utf-8").read(); open(p, "w", newline="", encoding="utf-8").write(t.replace("\n", "\r\n"))
     case("ledger_crlf", crlf)
     # ---- round 4: input hygiene must be ONE rule in the four (blank lines, terminators, integers, UTF-8, unreadable sidecar, field types)
     def ledger_extra_line(d, text):
@@ -331,9 +332,9 @@ def cases(base):
         build(d); p = os.path.join(d, "l.jsonl"); b = open(p, "rb").read(); i = b.index(b"\n"); open(p, "wb").write(b[:i] + b"\r\r\r" + b[i:])
     case("ledger_line_cr_padding", cr_padding)
     def bigint_in(path, key="x"):
-        t = open(path, encoding="utf-8").read(); open(path, "w", encoding="utf-8").write(t[:1] + f'"{key}": 9007199254740993, ' + t[1:])
+        t = open(path, encoding="utf-8").read(); open(path, "w", encoding="utf-8", newline="\n").write(t[:1] + f'"{key}": 9007199254740993, ' + t[1:])
     def side_bigint(d):
-        lk, key, pack, pk = build(d, sign=True); bigint_in(str(sidecar_path(pack))); json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        lk, key, pack, pk = build(d, sign=True); bigint_in(str(sidecar_path(pack))); json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("sidecar_integer_beyond_2p53", side_bigint)
     def tip_bigint(d):
         lk, key, pack, pk = build(d); bigint_in(os.path.join(d, "l.jsonl.tip.json")); return {"key": key[1]}
@@ -347,7 +348,7 @@ def cases(base):
         lk, key, pack, pk = build(d, sign=True); inject_byte(str(sidecar_path(pack)))
     case("sidecar_not_utf8", side_ff)
     def side_ff_trust(d):
-        lk, key, pack, pk = build(d, sign=True); inject_byte(str(sidecar_path(pack))); json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+        lk, key, pack, pk = build(d, sign=True); inject_byte(str(sidecar_path(pack))); json.dump({"acme-ci": key[1]}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
     case("sidecar_not_utf8_with_trust", side_ff_trust)
     def tip_ff(d):
         lk, key, pack, pk = build(d); inject_byte(os.path.join(d, "l.jsonl.tip.json")); return {"key": key[1]}
@@ -366,37 +367,37 @@ def cases(base):
             lk, key, pack, pk = build(d, sign=True); unreadable(sidecar_path(pack))
         case("sidecar_unreadable", side_mode0)
     def lf_int(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["ledger_file"] = 1; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["ledger_file"] = 1; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("ledger_file_not_string", lf_int)
     def lf_slash(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["ledger_file"] = "l.jsonl/"; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["ledger_file"] = "l.jsonl/"; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("ledger_file_trailing_slash", lf_slash)
     def scope_list(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["honest_scope"] = [j["honest_scope"]]; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["honest_scope"] = [j["honest_scope"]]; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("honest_scope_is_a_list", scope_list)
     def tip_month_13(d):   # signed by the real log key: only its holder can produce it, the four must still agree
         from omega_cra_evol.signing import tip_payload
-        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p)); sk, pkh = key
+        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p, encoding="utf-8")); sk, pkh = key
         t["ts"] = "2026-13-01T00:00:00Z"; t["signature_hex"] = sk.sign(tip_payload(t["entries"], t["ledger_id"], t["tip_sha256"], t["ts"])).hex()
-        json.dump(t, open(p, "w")); return {"key": key[1]}
+        json.dump(t, open(p, "w", encoding="utf-8", newline="\n")); return {"key": key[1]}
     case("tip_ts_month_13_signed", tip_month_13)
     def pack_text(d, fn):   # rewrite the pack's TEXT (not its value) so the canonical form — and pack_sha3 — stays the same
-        build(d); p = os.path.join(d, "p.json"); t = open(p, encoding="utf-8").read(); open(p, "w", encoding="utf-8").write(fn(t))
+        build(d); p = os.path.join(d, "p.json"); t = open(p, encoding="utf-8").read(); open(p, "w", encoding="utf-8", newline="\n").write(fn(t))
     case("pack_plus_number", lambda d: pack_text(d, lambda t: t.replace('"retention_years": 10', '"retention_years": +10', 1)))
     case("pack_leading_zero_number", lambda d: pack_text(d, lambda t: t.replace('"retention_years": 10', '"retention_years": 010', 1)))
     def raw_tab(d):   # a raw TAB byte inside a string: canonical form identical to the escaped one, so every digest still matches
         keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key"))
         lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "prod\tuct", "1", tip_key=key)
         lk.record_vulnerability(VulnerabilityRecord("prod\tuct", "CVE-2026-1", True, AW)); pack = os.path.join(d, "p.json"); lk.evidence_pack(pack)
-        t = open(pack, encoding="utf-8").read(); assert "\\t" in t; open(pack, "w", encoding="utf-8").write(t.replace("\\t", "\t"))
+        t = open(pack, encoding="utf-8").read(); assert "\\t" in t; open(pack, "w", encoding="utf-8", newline="\n").write(t.replace("\\t", "\t"))
     case("pack_raw_control_char_same_digest", raw_tab)
     case("pack_utf8_bom", lambda d: pack_text(d, lambda t: "\ufeff" + t))
     case("pack_lone_surrogate_escape", lambda d: pack_text(d, lambda t: t.replace('"product_version": "1"', '"product_version": "1\\ud800"', 1)))
     def side_missing_field(d):
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); del s["signed_utc"]; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); del s["signed_utc"]; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_missing_signed_utc", side_missing_field)
     def side_int_field(d):
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s["alg"] = 7; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s["alg"] = 7; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_alg_not_string", side_int_field)
     def nested(n):
         v = {"x": 1}
@@ -405,17 +406,17 @@ def cases(base):
         return v
     def ledger_depth(d, total):   # a well-formed, correctly chained line whose TOTAL bracket depth is `total` (512 accepted, 513 refused, in all four)
         from omega_cra_evol.ledger import entry_hash
-        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl"); last = json.loads(open(p).read().splitlines()[-1])
+        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl"); last = json.loads(open(p, encoding="utf-8").read().splitlines()[-1])
         e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": {"deep": nested(total - 3)}}   # entry{data{deep[…{x}]}}: 3 levels + n arrays
         e["self_hash"] = entry_hash(e) if total <= 512 else "0" * 64
         line = json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True)
         from omega_cra_evol.canonical import nesting_depth; assert nesting_depth(line) == total, nesting_depth(line)
-        open(p, "a").write(line + "\n")
+        open(p, "a", encoding="utf-8", newline="\n").write(line + "\n")
     case("ledger_line_depth_512", lambda d: ledger_depth(d, 512))
     case("ledger_line_depth_513", lambda d: ledger_depth(d, 513))
     def pack_depth(d, total):     # pack alone (ledger removed) with a nested extra field, re-hashed: pack-json must agree at the bound
-        build(d); os.remove(os.path.join(d, "l.jsonl")); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["deep"] = nested(total - 2)
-        json.dump(j, open(p, "w")); from omega_cra_evol.canonical import nesting_depth; assert nesting_depth(open(p).read()) == total
+        build(d); os.remove(os.path.join(d, "l.jsonl")); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["deep"] = nested(total - 2)
+        json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); from omega_cra_evol.canonical import nesting_depth; assert nesting_depth(open(p, encoding="utf-8").read()) == total
         if total <= 512: rehash(p)
     case("pack_depth_512", lambda d: pack_depth(d, 512))
     case("pack_depth_513", lambda d: pack_depth(d, 513))
@@ -425,25 +426,25 @@ def cases(base):
         lk, key, pack, pk = build(d); lk.ledger.append(_bind({"kind": "note", "__proto__": {"polluted": True}, "n": 1})); lk.evidence_pack(os.path.join(d, "p.json"))
     case("record_key_named___proto__", proto_in_record)
     def proto_in_pack(d):
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["__proto__"] = "x"; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["__proto__"] = "x"; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
     case("pack_key_named___proto__", proto_in_pack)
     def pack_extra_key_untouched(d, key):   # extra top-level key, pack_sha3 NOT recomputed: must FAIL pack-sha3 in all four (JS dropped "__proto__" from its canonical form)
-        lk, k, pack, pk = build(d, sign=True); t = open(pack, encoding="utf-8").read(); open(pack, "w", encoding="utf-8").write(t[:1] + f'"{key}": {{"evil": 1}}, ' + t[1:])
+        lk, k, pack, pk = build(d, sign=True); t = open(pack, encoding="utf-8").read(); open(pack, "w", encoding="utf-8", newline="\n").write(t[:1] + f'"{key}": {{"evil": 1}}, ' + t[1:])
     case("pack_extra_key___proto___digest_untouched", lambda d: pack_extra_key_untouched(d, "__proto__"))
     case("pack_extra_key_zz_digest_untouched", lambda d: pack_extra_key_untouched(d, "zz_extra"))   # control
     def entry_extra_key_untouched(d, key):
         build(d); p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines()
-        lines[0] = lines[0][:1] + f'"{key}": {{"evil": 1}}, ' + lines[0][1:]; open(p, "w", encoding="utf-8").write("\n".join(lines) + "\n")
+        lines[0] = lines[0][:1] + f'"{key}": {{"evil": 1}}, ' + lines[0][1:]; open(p, "w", encoding="utf-8", newline="\n").write("\n".join(lines) + "\n")
     case("ledger_entry_extra_key___proto___hash_untouched", lambda d: entry_extra_key_untouched(d, "__proto__"))
     case("ledger_entry_extra_key_zz_hash_untouched", lambda d: entry_extra_key_untouched(d, "zz_extra"))   # control
     def side_sig(d, fn):
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s["signature_hex"] = fn(s["signature_hex"]); json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s["signature_hex"] = fn(s["signature_hex"]); json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     case("sidecar_sig_hex_space", lambda d: side_sig(d, lambda h: h[:2] + " " + h[2:]))
     case("sidecar_sig_hex_plus", lambda d: side_sig(d, lambda h: h[:1] + "+" + h[2:] if h[1] != "+" else h))
     case("sidecar_sig_hex_trailing_char", lambda d: side_sig(d, lambda h: h + "z"))
     case("sidecar_sig_hex_upper", lambda d: side_sig(d, lambda h: h.upper()))
     def tip_sig(d, fn):
-        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p)); t["signature_hex"] = fn(t["signature_hex"]); json.dump(t, open(p, "w")); return {"key": key[1]}
+        lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl.tip.json"); t = json.load(open(p, encoding="utf-8")); t["signature_hex"] = fn(t["signature_hex"]); json.dump(t, open(p, "w", encoding="utf-8", newline="\n")); return {"key": key[1]}
     case("tip_sig_hex_space", lambda d: tip_sig(d, lambda h: h[:2] + " " + h[2:]))
     case("tip_sig_hex_upper", lambda d: tip_sig(d, lambda h: h.upper()))
     def key_upper(d):
@@ -469,11 +470,11 @@ def cases(base):
         keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key")); sk, pk = key
         lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "prodotto-ü", "1", tip_key=key)
         lk.record_vulnerability(VulnerabilityRecord("prodotto-ü", "CVE-2026-1", True, AW)); pack = os.path.join(d, "p.json"); lk.evidence_pack(pack)
-        pj = json.load(open(pack)); side = {"signer_id": "acme-ci", "public_key_hex": pk, "alg": "Ed25519", "signed_pack_sha3": pack_digest(pj), "signed_utc": AW}
+        pj = json.load(open(pack, encoding="utf-8")); side = {"signer_id": "acme-ci", "public_key_hex": pk, "alg": "Ed25519", "signed_pack_sha3": pack_digest(pj), "signed_utc": AW}
         mutate(side)
         payload = canonical_bytes({"kind": "cra_pack_sig/1", "signed_pack_sha3": side["signed_pack_sha3"], "signer_id": side["signer_id"],
                                    "signed_utc": side.get("signed_utc"), "public_key_hex": side["public_key_hex"], "alg": side.get("alg", "Ed25519")})
-        side["signature_hex"] = sk.sign(payload).hex(); json.dump(side, open(sidecar_path(pack), "w"))
+        side["signature_hex"] = sk.sign(payload).hex(); json.dump(side, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
     def _del(k):
         def f(side): del side[k]
         return f
@@ -540,11 +541,11 @@ def cases(base):
     case("pack_path_trailing_backslash_dot", lambda d: trailing(d, "\\."))
     def rechained_stale_record_sha3(d):   # record content changed, record_sha3 left stale, the WHOLE chain re-linked coherently: only the binding layer sees it
         from omega_cra_evol.ledger import entry_hash
-        build(d); p = os.path.join(d, "l.jsonl"); es = [json.loads(l) for l in open(p).read().splitlines()]
+        build(d); p = os.path.join(d, "l.jsonl"); es = [json.loads(l) for l in open(p, encoding="utf-8").read().splitlines()]
         es[0]["data"]["vuln_id"] = "CVE-9999"; prev = "0" * 64
         for e in es:
             e["prev_hash"] = prev; e["self_hash"] = entry_hash(e); prev = e["self_hash"]
-        open(p, "w").write("\n".join(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) for e in es) + "\n")
+        open(p, "w", encoding="utf-8", newline="\n").write("\n".join(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) for e in es) + "\n")
     case("record_rechained_stale_record_sha3", rechained_stale_record_sha3)
     def flag_then_flag(d):
         build(d); return {"raw_args": ["--ledger", "--require-sources"]}   # a value that is a flag is a missing value: usage in all four
@@ -555,7 +556,7 @@ def cases(base):
     def ledger_sym_dotdot(d, tamper_real, lexical_copy):   # --ledger d/sym/../l.jsonl: the OS reads d/real/l.jsonl (sym → d/real/sub); a lexical join would look in d/
         keygen(os.path.join(d, "k.key")); key = load_key(os.path.join(d, "k.key"))
         real = os.path.join(d, "real"); os.makedirs(os.path.join(real, "sub")); os.symlink(os.path.join(real, "sub"), os.path.join(d, "sym"))
-        src = os.path.join(d, "syft.cdx.json"); json.dump(CDX_DOC, open(src, "w"))
+        src = os.path.join(d, "syft.cdx.json"); json.dump(CDX_DOC, open(src, "w", encoding="utf-8", newline="\n"))
         lk = EvidenceLocker(os.path.join(real, "l.jsonl"), "prodotto-ü", "1", tip_key=key)
         rec = lk.record_sbom(sbom_from_cyclonedx(src, "prodotto-ü", "1"), source_path=src); pack = os.path.join(real, "p.json"); lk.evidence_pack(pack)
         h = rec["data"]["source"]["sha256"]; stored = source_file(os.path.join(real, "l.jsonl"), h)
@@ -568,7 +569,7 @@ def cases(base):
     case("ledger_via_symlink_dotdot_real_intact_no_lexical", lambda d: ledger_sym_dotdot(d, False, False))      # PASS in all four
     def long_name(d):   # a 250-byte pack name is legal; its sidecar name (263 bytes) is not: lstat ENAMETOOLONG must be the same verdict in the four
         lk, key, pack, pk = build(d); newp = os.path.join(d, "p" * 246 + ".json"); os.rename(pack, newp)
-        j = json.load(open(newp)); json.dump(j, open(newp, "w")); return {"pack": newp}
+        j = json.load(open(newp, encoding="utf-8")); json.dump(j, open(newp, "w", encoding="utf-8", newline="\n")); return {"pack": newp}
     case("pack_name_too_long_for_sidecar", long_name)
     if not AS_ROOT:
         def ledger_mode0(d):
@@ -614,7 +615,7 @@ def cases(base):
     def pad_to(path, total):   # trailing ASCII spaces: the JSON value — and every digest — is unchanged, only the file grows
         n = os.path.getsize(path); assert n <= total; open(path, "ab").write(b" " * (total - n))
     def over(d, which):
-        lk, key, pack, pk = build(d, sign=True); t = os.path.join(d, "trust.json"); json.dump({"acme-ci": key[1]}, open(t, "w"))
+        lk, key, pack, pk = build(d, sign=True); t = os.path.join(d, "trust.json"); json.dump({"acme-ci": key[1]}, open(t, "w", encoding="utf-8", newline="\n"))
         target = {"pack": pack, "sidecar": str(sidecar_path(pack)), "tip": os.path.join(d, "l.jsonl.tip.json"), "trust": t}[which]
         pad_to(target, MAX_DOC_BYTES + 1)
         if which == "trust":
@@ -624,11 +625,11 @@ def cases(base):
     for which in ("pack", "sidecar", "tip", "trust"):
         case(f"{which}_one_byte_over_the_bound", lambda d, w=which: over(d, w))
     def fp_null(d):   # the signer always writes the 16-hex string; present-and-null is malformed like any other non-match (absent != null)
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); s["fingerprint"] = None; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); s["fingerprint"] = None; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
         return {"expect": {"ok": False, "assessed": True, "fails_include": ["producer-signature"]}}
     case("sidecar_fingerprint_null", fp_null)
     def fp_absent(d):   # positive control: an absent fingerprint is not declared, and the pack still verifies
-        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack))); del s["fingerprint"]; json.dump(s, open(sidecar_path(pack), "w"))
+        lk, key, pack, pk = build(d, sign=True); s = json.load(open(sidecar_path(pack), encoding="utf-8")); del s["fingerprint"]; json.dump(s, open(sidecar_path(pack), "w", encoding="utf-8", newline="\n"))
         return {"expect": {"ok": True, "assessed": True, "authenticity": "signed"}}
     case("sidecar_fingerprint_absent", fp_absent)
     def fault(d):   # the verifier's own error is inconclusive (assessed false), never a finding about an intact pack
@@ -639,17 +640,17 @@ def cases(base):
         build(d, sign=True)  # tampering is never reached and the result is still "not assessed": exit 77 in the four, never 0
         led = os.path.join(d, "l.jsonl"); lines = open(led, encoding="utf-8").read().splitlines()
         rec = json.loads(lines[0]); rec["ts"] = rec["ts"] + "x"; lines[0] = json.dumps(rec, separators=(",", ":"))
-        with open(led, "w", encoding="utf-8") as f:
+        with open(led, "w", encoding="utf-8", newline="\n") as f:
             f.write("\n".join(lines) + "\n")
         return {"env": {FAULT_ENV: "1"}, "expect": {"ok": False, "assessed": False, "authenticity": "FAIL", "fails": ["verifier-exception"]}}
     case("internal_error_injected_on_tampered_pack", fault_tampered)
     def lf_nul(d):   # a NUL can never name a file: a malformed ledger_file in the four (found by the 25/09 re-run: lstat raised in the reference)
-        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p)); j["ledger_file"] = "l.jsonl\u0000x"; json.dump(j, open(p, "w")); rehash(p)
+        build(d); p = os.path.join(d, "p.json"); j = json.load(open(p, encoding="utf-8")); j["ledger_file"] = "l.jsonl\u0000x"; json.dump(j, open(p, "w", encoding="utf-8", newline="\n")); rehash(p)
         return {"expect": {"ok": False, "assessed": True, "fails_include": ["ledger-chain"], "detail": ("ledger-chain", "ledger_file malformed")}}
     case("ledger_file_with_nul", lf_nul)
     if os.environ.get("CRA_ORACLE_BIG") == "1":
         def at_bound(d, which):   # positive control of the bound: a document of EXACTLY MAX_DOC_BYTES bytes is read and verifies
-            lk, key, pack, pk = build(d, sign=True); t = os.path.join(d, "trust.json"); json.dump({"acme-ci": key[1]}, open(t, "w"))
+            lk, key, pack, pk = build(d, sign=True); t = os.path.join(d, "trust.json"); json.dump({"acme-ci": key[1]}, open(t, "w", encoding="utf-8", newline="\n"))
             pad_to({"pack": pack, "sidecar": str(sidecar_path(pack)), "tip": os.path.join(d, "l.jsonl.tip.json"), "trust": t}[which], MAX_DOC_BYTES)
             return {"key": key[1], "trust": t, "expect": {"ok": True, "assessed": True, "authenticity": "trusted-signed"}}
         for which in ("pack", "sidecar", "tip", "trust"):
@@ -658,26 +659,26 @@ def cases(base):
             build(d); p = os.path.join(d, "l.jsonl"); b = open(p, "rb").read(); i = b.index(b"\n"); open(p, "wb").write(b[:i] + b"\r" * (66 << 20) + b[i:])
         case("ledger_line_cr_padding_66MiB", cr_padding_big)
         def blank_big(d, n):   # a run of spaces above the bound is refused in all four; at exactly the bound it is a blank line
-            build(d); p = os.path.join(d, "l.jsonl"); lines = open(p).read().splitlines(); open(p, "w").write(lines[0] + "\n" + " " * n + "\n" + "\n".join(lines[1:]) + "\n")
+            build(d); p = os.path.join(d, "l.jsonl"); lines = open(p, encoding="utf-8").read().splitlines(); open(p, "w", encoding="utf-8", newline="\n").write(lines[0] + "\n" + " " * n + "\n" + "\n".join(lines[1:]) + "\n")
         case("ledger_blank_line_exactly_64MiB", lambda d: blank_big(d, 64 << 20))
         case("ledger_blank_line_64MiB_plus_1", lambda d: blank_big(d, (64 << 20) + 1))   # 65 MiB line after the anchor: a scanner that stops silently would accept the prefix
         def big_line(d):
-            build(d); open(os.path.join(d, "l.jsonl"), "a").write('{"idx": 3, "ts": "x", "prev_hash": "y", "data": {"pad": "' + "a" * (65 << 20) + '"}, "self_hash": "z"}\n')
+            build(d); open(os.path.join(d, "l.jsonl"), "a", encoding="utf-8", newline="\n").write('{"idx": 3, "ts": "x", "prev_hash": "y", "data": {"pad": "' + "a" * (65 << 20) + '"}, "self_hash": "z"}\n')
         case("ledger_line_65MiB_after_anchor", big_line)
         def big_valid(d):   # a WELL-FORMED, correctly chained line above the cap (the producer refuses to write one: built by hand)
             from omega_cra_evol.ledger import entry_hash
-            lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl"); last = json.loads(open(p).read().splitlines()[-1])
+            lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl"); last = json.loads(open(p, encoding="utf-8").read().splitlines()[-1])
             e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": {"pad": "a" * (65 << 20)}}; e["self_hash"] = entry_hash(e)
-            open(p, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+            open(p, "a", encoding="utf-8", newline="\n").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
         case("ledger_line_65MiB_valid_record", big_valid)
         def exact(d, content_len):   # a well-formed, correctly chained line whose CONTENT (no terminator) is exactly content_len bytes
             from omega_cra_evol.ledger import entry_hash
-            lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl"); last = json.loads(open(p).read().splitlines()[-1])
+            lk, key, pack, pk = build(d); p = os.path.join(d, "l.jsonl"); last = json.loads(open(p, encoding="utf-8").read().splitlines()[-1])
             e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": {"pad": ""}}; e["self_hash"] = entry_hash(e)
             base = len(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True))
             e["data"]["pad"] = "a" * (content_len - base); e["self_hash"] = entry_hash(e)
             line = json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True); assert len(line) == content_len
-            open(p, "a").write(line + "\n")
+            open(p, "a", encoding="utf-8", newline="\n").write(line + "\n")
         case("ledger_line_exactly_64MiB", lambda d: exact(d, 64 << 20))        # accepted by all four
         case("ledger_line_64MiB_plus_1", lambda d: exact(d, (64 << 20) + 1))   # refused by all four
     if not AS_ROOT:   # root reads anything: the case would not be a case
@@ -691,9 +692,9 @@ def cases(base):
                        ("weak_key_order8_pinned", "26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05"),
                        ("weak_key_noncanonical_pinned", "ed" + "ff" * 30 + "7f")):
         def weak(d, keyhex=keyhex):
-            build(d, sign=True); sp = sidecar_path(os.path.join(d, "p.json")); sd = json.load(open(sp))
-            sd["public_key_hex"] = keyhex; sd["signature_hex"] = "01" + "00" * 63; sd.pop("fingerprint", None); json.dump(sd, open(sp, "w"))
-            json.dump({"acme-ci": keyhex}, open(os.path.join(d, "trust.json"), "w")); return {"trust": os.path.join(d, "trust.json")}
+            build(d, sign=True); sp = sidecar_path(os.path.join(d, "p.json")); sd = json.load(open(sp, encoding="utf-8"))
+            sd["public_key_hex"] = keyhex; sd["signature_hex"] = "01" + "00" * 63; sd.pop("fingerprint", None); json.dump(sd, open(sp, "w", encoding="utf-8", newline="\n"))
+            json.dump({"acme-ci": keyhex}, open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n")); return {"trust": os.path.join(d, "trust.json")}
         case(nm, weak)
     # ── 11/10/2026: the closed schema of 2026-10-10 (CHANGELOG «closed schema: a field nobody defined is never silent») in the four.
     # Each case carries its DECLARED outcome with the reason: a key nobody defined is a NAMED FAIL of the layer that reads the object
@@ -703,13 +704,13 @@ def cases(base):
     from omega_cra_evol.ledger import entry_hash as _eh
     from omega_cra_evol.locker import _bind as _bd
     def closed_sidecar(d, key):
-        lk, k, pack, pk = build(d, sign=True); sp = sidecar_path(pack); sd = json.load(open(sp)); sd[key] = "x"; json.dump(sd, open(sp, "w", encoding="utf-8"), ensure_ascii=False)
+        lk, k, pack, pk = build(d, sign=True); sp = sidecar_path(pack); sd = json.load(open(sp, encoding="utf-8")); sd[key] = "x"; json.dump(sd, open(sp, "w", encoding="utf-8", newline="\n"), ensure_ascii=False)
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["producer-signature"], "detail": ("producer-signature", "sidecar field not in the closed schema: " + key)}}
     case("closed_sidecar_unknown_key", lambda d: closed_sidecar(d, KEY))
     case("closed_sidecar_unknown_key_empty_name", lambda d: closed_sidecar(d, ""))
     case("closed_sidecar_unknown_key_unicode", lambda d: closed_sidecar(d, "clé"))
     def closed_pack_resigned(d, extra):   # a pack WRITTEN with an extra key, re-hashed and re-signed by the key holder, verified alone (no ledger)
-        lk, k, pack, pk = build(d, sign=True); os.remove(os.path.join(d, "l.jsonl")); j = json.load(open(pack)); j.update(extra); json.dump(j, open(pack, "w", encoding="utf-8"), ensure_ascii=False); rehash(pack); sign_pack(pack, k, "acme-ci")
+        lk, k, pack, pk = build(d, sign=True); os.remove(os.path.join(d, "l.jsonl")); j = json.load(open(pack, encoding="utf-8")); j.update(extra); json.dump(j, open(pack, "w", encoding="utf-8", newline="\n"), ensure_ascii=False); rehash(pack); sign_pack(pack, k, "acme-ci")
         if extra:
             return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["pack-schema"], "detail": ("pack-schema", "unknown top-level field(s): " + ", ".join(sorted(extra)))}}
         return {"expect": {"ok": True, "assessed": True, "authenticity": "signed"}}   # positive control: the same pack, every key in the closed list
@@ -717,9 +718,9 @@ def cases(base):
     case("closed_pack_two_unknown_keys_resigned", lambda d: closed_pack_resigned(d, {"zz_b": [1], "aa_a": None}))
     case("closed_pack_known_keys_resigned", lambda d: closed_pack_resigned(d, {}))
     def appended(d, top_extra, data_extra):   # an entry appended after the anchor, chained correctly: the schema rule is the ONLY thing that can see a top-level key
-        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp).read().splitlines()[-1])
+        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp, encoding="utf-8").read().splitlines()[-1])
         e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bd({"kind": "note", **data_extra})}; e.update(top_extra); e["self_hash"] = _eh(e)
-        open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+        open(lp, "a", encoding="utf-8", newline="\n").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
         if top_extra:
             return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails": ["ledger-schema"],
                                "detail": ("ledger-schema", f"1 entry(ies) with a top-level field outside the closed schema, first at idx {e['idx']}: " + ", ".join(sorted(top_extra)))}}
@@ -730,9 +731,9 @@ def cases(base):
     # review 11/10/2026: an appended entry whose idx is not an integer, with a key nobody defined — the ledger-schema detail
     # printed that idx four ways (True / true / None / None for `true`); one rendering now: `None` unless a portable integer
     def appended_bad_idx(d, idx):
-        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp).read().splitlines()[-1])
+        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp, encoding="utf-8").read().splitlines()[-1])
         e = {"idx": idx, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bd({"kind": "note"}), KEY: 1}; e["self_hash"] = _eh(e)
-        open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+        open(lp, "a", encoding="utf-8", newline="\n").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["ledger-schema", "ledger-chain"],
                            "detail": ("ledger-schema", "1 entry(ies) with a top-level field outside the closed schema, first at idx None: " + KEY)}}
     for nm, bad in (("true", True), ("string", "7"), ("null", None), ("object", {"a": 1})):
@@ -742,31 +743,31 @@ def cases(base):
     LONG = {"aa_" + "x" * 60: 1, "\U0001F511" + "y" * 60: 2, "\uFF49\uFF44\uFF58" + "z" * 60: 3}
     LJ = ", ".join(sorted(LONG))
     def closed_sidecar_long(d):
-        lk, k, pack, pk = build(d, sign=True); sp = sidecar_path(pack); sd = json.load(open(sp)); sd.update(LONG); json.dump(sd, open(sp, "w", encoding="utf-8"), ensure_ascii=False)
+        lk, k, pack, pk = build(d, sign=True); sp = sidecar_path(pack); sd = json.load(open(sp, encoding="utf-8")); sd.update(LONG); json.dump(sd, open(sp, "w", encoding="utf-8", newline="\n"), ensure_ascii=False)
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["producer-signature"], "detail_exact": ("producer-signature", "sidecar field not in the closed schema: " + LJ[:120])}}
     case("closed_sidecar_long_keys_cut", closed_sidecar_long)
     def closed_pack_long(d):
-        lk, k, pack, pk = build(d, sign=True); os.remove(os.path.join(d, "l.jsonl")); j = json.load(open(pack)); j.update(LONG); json.dump(j, open(pack, "w", encoding="utf-8"), ensure_ascii=False); rehash(pack); sign_pack(pack, k, "acme-ci")
+        lk, k, pack, pk = build(d, sign=True); os.remove(os.path.join(d, "l.jsonl")); j = json.load(open(pack, encoding="utf-8")); j.update(LONG); json.dump(j, open(pack, "w", encoding="utf-8", newline="\n"), ensure_ascii=False); rehash(pack); sign_pack(pack, k, "acme-ci")
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["pack-schema"], "detail_exact": ("pack-schema", ("unknown top-level field(s): " + LJ)[:160])}}
     case("closed_pack_long_keys_cut", closed_pack_long)
     def appended_long(d):
-        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp).read().splitlines()[-1])
+        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp, encoding="utf-8").read().splitlines()[-1])
         e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bd({"kind": "note"})}; e.update(LONG); e["self_hash"] = _eh(e)
-        open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+        open(lp, "a", encoding="utf-8", newline="\n").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails": ["ledger-schema"],
                            "detail_exact": ("ledger-schema", (f"1 entry(ies) with a top-level field outside the closed schema, first at idx {e['idx']}: " + LJ)[:200])}}
     case("closed_ledger_entry_long_keys_cut", appended_long)
     def appended_then_garbage(d):   # the reference reads no entry when a line cannot be taken: no ledger-schema layer, the chain layer says why
-        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp).read().splitlines()[-1])
+        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp, encoding="utf-8").read().splitlines()[-1])
         e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bd({"kind": "note"}), KEY: 1}; e["self_hash"] = _eh(e)
-        open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n{not json\n")
+        open(lp, "a", encoding="utf-8", newline="\n").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n{not json\n")
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["ledger-chain"]}}
     case("closed_ledger_entry_unknown_key_then_unreadable_line", appended_then_garbage)
     # ── 07/12/2026 (0.14.0): every core field present, ts a string, data an object (cryptovalid-opencore SPEC_EVIDENCE_FORMAT v0.17
     # §2.1). An entry appended after the anchor, chained, self_hash recomputed over what is left: measured on 0.13.3 (6e935f8),
     # every FAIL case below verified `anchored` in the four. The ledger-chain detail STARTS with the reason of that entry.
     def core(d, drop=(), put=None, why=None):
-        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp).read().splitlines()[-1])
+        lk, k, pack, pk = build(d); lp = os.path.join(d, "l.jsonl"); last = json.loads(open(lp, encoding="utf-8").read().splitlines()[-1])
         e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bd({"kind": "note"})}
         e.update(put or {})
         for f in drop:
@@ -775,7 +776,7 @@ def cases(base):
         e["self_hash"] = _eh(e)
         if "self_hash" in drop:
             e.pop("self_hash")
-        open(lp, "a").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
+        open(lp, "a", encoding="utf-8", newline="\n").write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
         if why is None:
             return {"expect": {"ok": True, "assessed": True, "authenticity": "anchored"}}   # positive control
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails": ["ledger-chain"],
@@ -791,7 +792,7 @@ def cases(base):
     case("core_missing_ts_bad_type_data", lambda d: core(d, drop=("ts",), put={"data": []}, why="missing_field:ts; bad_type:data"))
     def core_after_break(d):   # the detail starts with the FIRST broken entry: a byte of entry 0 changed, then an entry without ts
         core(d, drop=("ts",), why="x"); lp = os.path.join(d, "l.jsonl"); ls = open(lp, encoding="utf-8").read().split("\n")
-        ls[0] = ls[0].replace('"kind":"', '"kind":"X', 1); open(lp, "w", encoding="utf-8").write("\n".join(ls))
+        ls[0] = ls[0].replace('"kind":"', '"kind":"X', 1); open(lp, "w", encoding="utf-8", newline="\n").write("\n".join(ls))
         return {"expect": {"ok": False, "assessed": True, "authenticity": "FAIL", "fails_include": ["ledger-chain"],
                            "detail_start": ("ledger-chain", "entry 0: self_hash mismatch")}}
     case("core_missing_ts_after_an_earlier_break", core_after_break)
@@ -859,9 +860,10 @@ def main():
     sys.stdout.reconfigure(errors="backslashreplace")   # a case's text outside the console's code page (Windows) is escaped, not fatal
     require = set((sys.argv[sys.argv.index("--require") + 1] if "--require" in sys.argv else "").split(",")) - {""}
     vs = {}
-    if shutil.which("node"):   # CRA_VERIFY_JS: another tree's Node verifier (the positive control against a pre-alignment copy, 11/10/2026), like CRA_VERIFY_GO / CRA_VERIFY_RUST
-        vs["js"] = ["node", os.environ.get("CRA_VERIFY_JS") or os.path.join(ROOT, "verifiers", "js", "cra-verify.mjs")]
-    gob = os.environ.get("CRA_VERIFY_GO") or shutil.which("cra-verify-go")
+    node = which_absolute("node")
+    if node:   # CRA_VERIFY_JS: another tree's Node verifier (the positive control against a pre-alignment copy, 11/10/2026), like CRA_VERIFY_GO / CRA_VERIFY_RUST
+        vs["js"] = [node, os.environ.get("CRA_VERIFY_JS") or os.path.join(ROOT, "verifiers", "js", "cra-verify.mjs")]
+    gob = os.environ.get("CRA_VERIFY_GO") or which_absolute("cra-verify-go")
     if gob:
         src_mtime = max(os.path.getmtime(os.path.join(ROOT, "verifiers", "go", f)) for f in os.listdir(os.path.join(ROOT, "verifiers", "go")) if f.endswith(".go"))
         if os.path.getmtime(gob) < src_mtime:   # a stale binary would measure yesterday's Go (round 6: it did) — refuse, never report it as today's

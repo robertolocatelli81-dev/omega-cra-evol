@@ -38,6 +38,7 @@ FIX = os.path.join(ROOT, "tests", "fixtures", "real_tools", "syft-1.52.0_cyclone
 OLD_FIELDS = ("ok", "assessed", "authenticity", "anchored", "layers", "pack_sha3")
 SABOTAGES = ("precedence_reversed", "self_asserted_is_verified", "key_not_given_is_verified", "instrument_is_contradicted",
              "not_anchored_is_verified", "hash_only_is_verified", "refused_with_states", "unknown_member_admitted")
+NODE = None   # its whole path, found by main()
 TYPED = [None, True, False, 0, -1, 2 ** 60, "", "x", [], {}, ["x"], {"x": 1}]
 
 # ── runner: executed in a SUBPROCESS with the tree under test first on sys.path ──────────────────────────────────────
@@ -118,7 +119,7 @@ def build_bases(work):
     cli(["pack"] + com + ["--out", pack])
     bases["unsigned"] = {"dir": d, "signer": "ci", "pub": sig["public_key_hex"], "log": tip["public_key_hex"]}
     d = os.path.join(work, "base_example"); shutil.copytree(os.path.join(ROOT, "examples", "self_evidence"), d)
-    t = json.load(open(os.path.join(d, "trust.json"))); (sid, pub), = t.items()
+    t = json.load(open(os.path.join(d, "trust.json"), encoding="utf-8")); (sid, pub), = t.items()
     os.remove(os.path.join(d, "trust.json"))
     bases["example"] = {"dir": d, "signer": sid, "pub": pub, "log": tip["public_key_hex"]}
     return bases
@@ -172,7 +173,7 @@ def mutations(base, quick):
         def srm(d):
             os.remove(os.path.join(d, "cra_pack.json.sig.json"))
         def sjunk(d):
-            open(os.path.join(d, "cra_pack.json.sig.json"), "w").write("{not json")
+            open(os.path.join(d, "cra_pack.json.sig.json"), "w", encoding="utf-8", newline="\n").write("{not json")
         def sperm(d):
             os.chmod(os.path.join(d, "cra_pack.json.sig.json"), 0)
         out += [("sig-unknown", sunk), ("sig-flip", sflip), ("sig-dir", sdir), ("sig-rm", srm), ("sig-junk", sjunk), ("sig-chmod0", sperm)]
@@ -184,10 +185,10 @@ def mutations(base, quick):
         p = os.path.join(d, "cra.ledger.jsonl"); b = open(p, "rb").read(); open(p, "wb").write(b[:-7])
     def lunk(d):
         p = os.path.join(d, "cra.ledger.jsonl"); ls = open(p, encoding="utf-8").read().splitlines()
-        e = json.loads(ls[0]); e["x_unknown"] = 1; ls[0] = json.dumps(e); open(p, "w", encoding="utf-8").write("\n".join(ls) + "\n")
+        e = json.loads(ls[0]); e["x_unknown"] = 1; ls[0] = json.dumps(e); open(p, "w", encoding="utf-8", newline="\n").write("\n".join(ls) + "\n")
     def lbyte(d):
         p = os.path.join(d, "cra.ledger.jsonl"); ls = open(p, encoding="utf-8").read().splitlines()
-        e = json.loads(ls[0]); e["data"]["product_id"] = "other"; ls[0] = json.dumps(e); open(p, "w", encoding="utf-8").write("\n".join(ls) + "\n")
+        e = json.loads(ls[0]); e["data"]["product_id"] = "other"; ls[0] = json.dumps(e); open(p, "w", encoding="utf-8", newline="\n").write("\n".join(ls) + "\n")
     def ldir(d):
         p = os.path.join(d, "cra.ledger.jsonl"); os.remove(p); os.mkdir(p)
     def lperm(d):
@@ -205,7 +206,7 @@ def mutations(base, quick):
         prev = "0" * 64
         for e in es:
             e["prev_hash"] = prev; e["self_hash"] = entry_hash({k: v for k, v in e.items() if k != "self_hash"}); prev = e["self_hash"]
-        open(p, "w", encoding="utf-8").write("".join(json.dumps(e) + "\n" for e in es))
+        open(p, "w", encoding="utf-8", newline="\n").write("".join(json.dumps(e) + "\n" for e in es))
     def lunbound(d):     # data changed, record_sha3 left stale, chain recomputed
         def ch(es):
             es[0]["data"]["product_id"] = "other"
@@ -241,7 +242,7 @@ def mutations(base, quick):
         def trm(d):
             os.remove(os.path.join(d, "cra.ledger.jsonl.tip.json"))
         def tjunk(d):
-            open(os.path.join(d, "cra.ledger.jsonl.tip.json"), "w").write("[")
+            open(os.path.join(d, "cra.ledger.jsonl.tip.json"), "w", encoding="utf-8", newline="\n").write("[")
         def tperm(d):
             os.chmod(os.path.join(d, "cra.ledger.jsonl.tip.json"), 0)
         out += [("tip-rm", trm), ("tip-junk", tjunk), ("tip-chmod0", tperm)]
@@ -292,7 +293,7 @@ def run_receipts(root, cases, sabotage="-"):
 
 
 def run_js(case, work):
-    args = ["node", JS, case["pack"]]
+    args = [NODE, JS, case["pack"]]
     if case.get("ledger"):
         args += ["--ledger", case["ledger"]]
     if case.get("trust") is not None:
@@ -386,14 +387,17 @@ def controls(case, r, js, import_vp):
 
 
 def main():
+    global NODE
+    sys.path.insert(0, ROOT)
+    from omega_cra_evol._nucleo.programs import which_absolute
+    NODE = which_absolute("node")
     argv = sys.argv[1:]
     old = argv[argv.index("--old") + 1] if "--old" in argv else None
     sab = argv[argv.index("--sabotage") + 1] if "--sabotage" in argv else "-"
-    quick, nojs = "--quick" in argv, "--no-js" in argv or not shutil.which("node")
+    quick, nojs = "--quick" in argv, "--no-js" in argv or not NODE
     outj = argv[argv.index("--json") + 1] if "--json" in argv else None
     if sab != "-" and sab not in SABOTAGES:
         raise SystemExit(f"unknown sabotage {sab!r}; one of {SABOTAGES}")
-    sys.path.insert(0, ROOT)
     import importlib
     VP = importlib.import_module("omega_cra_evol.verify_pack")
     work = tempfile.mkdtemp(prefix="cra-states-bench-")
@@ -485,7 +489,7 @@ def main():
         print(json.dumps({k: v for k, v in counts.items() if k != "states_seen"}, sort_keys=True))
         print("distinct subject/state/reasons seen:", len(counts["states_seen"]))
         if outj:
-            with open(outj, "w", encoding="utf-8") as f:
+            with open(outj, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(counts, f, indent=1, sort_keys=True)
         return 1 if viol else 0
     finally:

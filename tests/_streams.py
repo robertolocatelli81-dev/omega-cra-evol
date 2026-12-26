@@ -241,7 +241,7 @@ def cpu_seconds(p):
         with open(f"/proc/{p.pid}/stat", "rb") as f:
             fields = f.read().rsplit(b")", 1)[1].split()
         return (int(fields[11]) + int(fields[12])) / os.sysconf("SC_CLK_TCK")
-    r = subprocess.run(["ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True, timeout=10)
+    r = subprocess.run(["/bin/ps", "-o", "time=", "-p", str(p.pid)], capture_output=True, text=True, timeout=10)
     s = r.stdout.strip()
     if r.returncode or not s:
         raise OSError("ps: no such process")
@@ -289,12 +289,16 @@ def fill(w):
 
 
 
+# the system's own, by its whole path: a bare name is looked for in the current folder first on Windows
+_ICACLS = os.path.join(os.environ.get("SystemRoot", r"C:\Windows"), "System32", "icacls.exe")
+
+
 def deny_writes(test, folder):
     """`folder` refuses new files to this process: mode 0500 (POSIX); on Windows, where the mode does not stop a write,
     an ACL entry that denies writing to Everyone (icacls), removed at cleanup"""
     if WIN:
-        subprocess.run(["icacls", folder, "/deny", "*S-1-1-0:(W)"], check=True, capture_output=True, timeout=60)
-        test.addCleanup(subprocess.run, ["icacls", folder, "/remove:d", "*S-1-1-0"], capture_output=True, timeout=60)
+        subprocess.run([_ICACLS, folder, "/deny", "*S-1-1-0:(W)"], check=True, capture_output=True, timeout=60)
+        test.addCleanup(subprocess.run, [_ICACLS, folder, "/remove:d", "*S-1-1-0"], capture_output=True, timeout=60)
         return
     os.chmod(folder, 0o500)
     test.addCleanup(os.chmod, folder, 0o700)
@@ -303,8 +307,8 @@ def deny_writes(test, folder):
 def deny_reads(test, path):
     """`path` cannot be read by this process: mode 000 (POSIX); Windows: an ACL entry that denies reading to Everyone"""
     if WIN:
-        subprocess.run(["icacls", path, "/deny", "*S-1-1-0:(R)"], check=True, capture_output=True, timeout=60)
-        test.addCleanup(subprocess.run, ["icacls", path, "/remove:d", "*S-1-1-0"], capture_output=True, timeout=60)
+        subprocess.run([_ICACLS, path, "/deny", "*S-1-1-0:(R)"], check=True, capture_output=True, timeout=60)
+        test.addCleanup(subprocess.run, [_ICACLS, path, "/remove:d", "*S-1-1-0"], capture_output=True, timeout=60)
         return
     os.chmod(path, 0)
     test.addCleanup(os.chmod, path, 0o600)

@@ -4,10 +4,14 @@ attached. The same construction as cryptovalid-opencore's verifiers/pack_states_
 SHA3-256 queries allowed too."""
 import base64
 import os
-import shutil
 import subprocess
+import sys
 
-HAVE_OPENSSL = shutil.which("openssl") is not None
+sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
+from omega_cra_evol._nucleo.programs import which_absolute  # noqa: E402
+
+_OPENSSL = which_absolute("openssl")
+HAVE_OPENSSL = _OPENSSL is not None
 
 _CNF = ("[ tsa ]\ndefault_tsa = t1\n[ t1 ]\nserial = {d}/serial\ncrypto_device = builtin\nsigner_cert = {d}/tsa.crt\n"
         "certs = {d}/ca.crt\nsigner_key = {d}/tsa.key\nsigner_digest = sha256\ndefault_policy = 1.2.3.4.1\n"
@@ -19,7 +23,7 @@ _CNF = ("[ tsa ]\ndefault_tsa = t1\n[ t1 ]\nserial = {d}/serial\ncrypto_device =
 
 
 def _run(*a):
-    r = subprocess.run(list(a), capture_output=True, timeout=60)
+    r = subprocess.run([_OPENSSL if a[0] == "openssl" else a[0], *a[1:]], capture_output=True, timeout=60)
     if r.returncode:   # openssl's own words in the failure, not only its exit code
         raise RuntimeError(f"{list(a)} exit {r.returncode}: {r.stderr.decode('utf-8', 'replace')[-2000:]}")
 
@@ -29,9 +33,9 @@ class LocalTsa:
         self.td = td
         os.makedirs(td, exist_ok=True)
         j = self.j
-        with open(j("tsa.cnf"), "w") as f:
+        with open(j("tsa.cnf"), "w", encoding="utf-8", newline="\n") as f:
             f.write(_CNF.format(d=td.replace(os.sep, "/")))   # openssl reads a backslash in its config as an escape (Windows paths)
-        with open(j("serial"), "w") as f:
+        with open(j("serial"), "w", encoding="utf-8", newline="\n") as f:
             f.write("01\n")
         _run("openssl", "req", "-x509", "-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:P-256", "-nodes", "-keyout",
              j("ca.key"), "-out", j("ca.crt"), "-subj", "/CN=test-ca", "-days", "2")

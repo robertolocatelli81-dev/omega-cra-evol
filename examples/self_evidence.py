@@ -33,5 +33,5 @@ lk.seal_longterm(pack["pack_sha3"], t=1_789_459_200.0)   # 2026-09-15T00:00:00Z,
 from omega_cra_evol.signing import keygen, load_key, sign_pack
 seed = os.path.join(out, "example.key"); keygen(seed); key = load_key(seed); os.remove(seed)
 sign_pack(os.path.join(out, "cra_pack.json"), key, "example-signer")
-json.dump({"example-signer": key[1]}, open(os.path.join(out, "trust.json"), "w"), indent=1)
+json.dump({"example-signer": key[1]}, open(os.path.join(out, "trust.json"), "w", encoding="utf-8", newline="\n"), indent=1)
 print(json.dumps(verify_pack(os.path.join(out, "cra_pack.json"), trust_store={"example-signer": key[1]}), indent=1))

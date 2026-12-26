@@ -37,7 +37,7 @@ def rewrite(path: str, epoch: int) -> None:
         after = {m.name: hashlib.sha256(chk.extractfile(m).read()).hexdigest() for m in chk.getmembers() if m.isfile()}
     if after != before:
         raise RuntimeError("the rewritten sdist does not hold the same files")
-    with open(path + ".tmp", "wb") as f:
+    with open(path + ".tmp", "xb") as f:
         f.write(out.getvalue())
     os.replace(path + ".tmp", path)
 

@@ -66,10 +66,10 @@ class Kinds(unittest.TestCase):
             self.assertEqual((rc, got["reasons"]), (1, ["the ledger does not verify: no seal evaluated"]))
             self.assertIn("idx 1: kind is not", got["ledger"]["failures"][0])
             reasons = []
-            self.assertIsNone(notice_check._ledger_record(path, {"notice_id": "x"}, reasons, []))
+            self.assertIsNone(notice_check._ledger_record(path, {"notice_id": "x"}, reasons))
             self.assertIn("ledger entry idx 1: kind is not", reasons[0])
         reasons = []
-        notice_check._ledger_record(self.locker().ledger.path, {"notice_id": "x"}, reasons, [])
+        notice_check._ledger_record(self.locker().ledger.path, {"notice_id": "x"}, reasons)
         self.assertEqual(reasons, ["0 ledger records for notice_id x (exactly one expected)"])
 
     def test_the_receipt_names_the_reason(self):

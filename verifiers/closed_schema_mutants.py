@@ -38,6 +38,7 @@ import tempfile
 HERE = os.path.dirname(os.path.abspath(__file__))
 DEFAULT_TREE = os.path.dirname(HERE)
 sys.path.insert(0, DEFAULT_TREE)
+from omega_cra_evol._nucleo.programs import which_absolute  # noqa: E402
 from omega_cra_evol.canonical import sha3_hex  # noqa: E402
 from omega_cra_evol.ledger import entry_hash  # noqa: E402
 from omega_cra_evol.locker import EvidenceLocker, _bind  # noqa: E402
@@ -152,7 +153,7 @@ def m_sidecar_dup_key(rng, p, d, signed):
     sp = str(sidecar_path(p))
     with open(sp, encoding="utf-8") as f:
         txt = f.read().rstrip().rstrip("}")
-    with open(sp, "w", encoding="utf-8") as f:
+    with open(sp, "w", encoding="utf-8", newline="\n") as f:
         f.write(txt + ', "%s": "dup"}' % rng.choice(["signer_id", "alg", "signed_utc"]))
     return "sidecar_dup_key", False, None, None
 
@@ -177,31 +178,31 @@ def m_pack_known_resigned(rng, p, d, signed):
     return "pack_known_resigned", bool(signed), None, None   # an unsigned pack alone has no anchor and no signature: FAIL for THAT reason (agreement only)
 
 
-def _append(p, d, top_extra, data_extra):
+def _append(d, top_extra, data_extra):
     lp = os.path.join(d, "l.jsonl")
     with open(lp, encoding="utf-8") as f:
         last = json.loads(f.read().splitlines()[-1])
     e = {"idx": last["idx"] + 1, "ts": last["ts"], "prev_hash": last["self_hash"], "data": _bind({"kind": "note", **data_extra})}
     e.update(top_extra); e["self_hash"] = entry_hash(e)
-    with open(lp, "a", encoding="utf-8") as f:
+    with open(lp, "a", encoding="utf-8", newline="\n") as f:
         f.write(json.dumps(e, sort_keys=True, separators=(",", ":"), ensure_ascii=True) + "\n")
     return e["idx"]
 
 
 def m_ledger_unknown_appended(rng, p, d, signed):
-    k = rand_key(rng); idx = _append(p, d, {k: rand_value(rng)}, {})
+    k = rand_key(rng); idx = _append(d, {k: rand_value(rng)}, {})
     return "ledger_unknown_appended", False, "ledger-schema", f"1 entry(ies) with a top-level field outside the closed schema, first at idx {idx}: {k}"
 
 
 def m_ledger_unknown_in_data_appended(rng, p, d, signed):
-    k = rand_key(rng); _append(p, d, {}, {k: rand_value(rng)})
+    k = rand_key(rng); _append(d, {}, {k: rand_value(rng)})
     return "ledger_unknown_in_data_appended", True, None, None
 
 
 CORE_FIELDS = ("data", "idx", "prev_hash", "self_hash", "ts")   # the rule's list, code-point order (not read from a verifier)
 
 
-def _append_core(p, d, drop, put):
+def _append_core(d, drop, put):
     lp = os.path.join(d, "l.jsonl")
     with open(lp, encoding="utf-8") as f:
         last = json.loads(f.read().splitlines()[-1])
@@ -219,7 +220,7 @@ def _append_core(p, d, drop, put):
 
 def m_ledger_core_missing(rng, p, d, signed):
     drop = sorted(rng.sample(CORE_FIELDS, rng.randint(1, len(CORE_FIELDS))))
-    n = _append_core(p, d, drop, {})
+    n = _append_core(d, drop, {})
     return "ledger_core_missing", False, "ledger-chain", f"entry {n}: missing_field:{','.join(drop)}"
 
 
@@ -232,7 +233,7 @@ def m_ledger_core_bad_type(rng, p, d, signed):
                 while isinstance(v, ok_type):
                     v = rand_value(rng)
                 put[k] = v
-    n = _append_core(p, d, (), put)
+    n = _append_core(d, (), put)
     return "ledger_core_bad_type", False, "ledger-chain", f"entry {n}: bad_type:{','.join(sorted(put))}"
 
 
@@ -241,7 +242,7 @@ def m_ledger_dup_key(rng, p, d, signed):
     with open(lp, encoding="utf-8") as f:
         lines = f.read().splitlines()
     lines[0] = lines[0].rstrip().rstrip("}") + ',"ts":"dup"}'
-    with open(lp, "w", encoding="utf-8") as f:
+    with open(lp, "w", encoding="utf-8", newline="\n") as f:
         f.write("\n".join(lines) + "\n")
     return "ledger_dup_key", False, None, None
 
@@ -254,15 +255,16 @@ MAKERS = [m_sidecar_unknown, m_sidecar_unknown_multi, m_sidecar_legacy, m_sideca
 def discover(tree, tmp, only=None, js_override=None):
     """name -> (cmd, cwd, env). Python runs the CLI from the tree (so THAT tree's package is the one measured); Go and Rust are built there."""
     v = {"python": ([sys.executable, "-m", "omega_cra_evol.cli", "verify"], tree, {"PYTHONPATH": tree}),
-         "js": (["node", js_override or os.path.join(tree, "verifiers", "js", "cra-verify.mjs")], None, {})}
-    if shutil.which("go"):
+         "js": ([which_absolute("node") or "node", js_override or os.path.join(tree, "verifiers", "js", "cra-verify.mjs")], None, {})}
+    go, cargo = which_absolute("go"), which_absolute("cargo")
+    if go:
         out = os.path.join(tmp, "cra-verify-go")
-        r = subprocess.run(["go", "build", "-o", out, "."], cwd=os.path.join(tree, "verifiers", "go"), capture_output=True, text=True)
+        r = subprocess.run([go, "build", "-o", out, "."], cwd=os.path.join(tree, "verifiers", "go"), capture_output=True, text=True)
         if r.returncode != 0:
             raise SystemExit("go build failed: " + r.stderr[:400])
         v["go"] = ([out], None, {})
-    if shutil.which("cargo"):
-        r = subprocess.run(["cargo", "build", "--release", "--quiet"], cwd=os.path.join(tree, "verifiers", "rust"), capture_output=True, text=True)
+    if cargo:
+        r = subprocess.run([cargo, "build", "--release", "--quiet"], cwd=os.path.join(tree, "verifiers", "rust"), capture_output=True, text=True)
         if r.returncode != 0:
             raise SystemExit("cargo build failed: " + r.stderr[:400])
         v["rust"] = ([os.path.join(tree, "verifiers", "rust", "target", "release", "cra-verify")], None, {})
@@ -349,11 +351,11 @@ def main(argv=None):
         summary = {"mutations": n, "sources": len(srcs), "seed": a.seed, "tree": os.path.abspath(a.tree), "verifiers": sorted(verifiers),
                    "disagreements": disagree, "out_of_class": out_of_class, "silent_pass_on_expected_fail": silent, "unnamed_foreign_key": unnamed,
                    "per_class": per_class, "first_failures": failures}
-        print(json.dumps({k: v for k, v in summary.items() if k != "first_failures"}, indent=1, ensure_ascii=False))
+        print(json.dumps({k: v for k, v in summary.items() if k != "first_failures"}, indent=1))
         for f_ in failures[:12]:
             print("  [BAD]", f_["mutation"], "expected ok", f_["expected_ok"], f_["results"], "named", f_["named"])
         if a.out:
-            with open(a.out, "w", encoding="utf-8") as f:
+            with open(a.out, "w", encoding="utf-8", newline="\n") as f:
                 json.dump(summary, f, indent=1, ensure_ascii=False)
         ok = disagree == 0 and not any(out_of_class.values()) and not any(unnamed.values())
         print("RESULT:", "GREEN" if ok else "RED")

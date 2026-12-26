@@ -18,6 +18,7 @@ no final newline."""
 from __future__ import annotations
 
 import glob
+import http.client
 import json
 import os
 import re
@@ -176,7 +177,7 @@ def fetch(url: str = URL, timeout: float = 60.0, attempts: int = 3, wait: float 
         except urllib.error.HTTPError as e:
             if i == attempts or not (e.code == 429 or e.code >= 500):
                 raise
-        except (urllib.error.URLError, OSError):
+        except (urllib.error.URLError, OSError, http.client.HTTPException):   # the last: an answer cut short
             if i == attempts:
                 raise
         time.sleep(wait * i)
@@ -251,7 +252,7 @@ def main(argv: Optional[List[str]] = None) -> int:
     if not a.html:
         try:
             html = fetch(a.url, attempts=max(1, a.attempts))
-        except (urllib.error.URLError, OSError, ValueError, UnicodeDecodeError) as ex:
+        except (urllib.error.URLError, OSError, http.client.HTTPException, ValueError, UnicodeDecodeError) as ex:
             print(f"FETCH FAILED: {a.url}: {ex}")
             return 2
     return check(html, snap)

@@ -45,8 +45,16 @@
   and a record hashed, however deep in its own calls the caller is.
 - **Many pinned certificates.** Of more than 8, only those a path of the token can hold are judged (spec/TIME_ANCHOR.md §5 step 8): with
   the 148 of a Debian store beside the TSA's root the first check took 17.9 s, now 0.2 s.
+- **An option of `cra` given an empty value is a usage error, exit 2.** Until 0.16.0 `--ledger ""` (an unset variable of a script) of
+  `check-notice` passed for "not given": exit 0, the notice not looked for in the ledger; so did `--tip-key ""` (no signed tip),
+  `--support-period-end ""`, `--previous ""` and `--at ""`, and, on Python 3.9 to 3.11, whose argparse drops it, `--ledger=--`
+  (measured on 2026-12-26). It holds for every option that may be left out, on every subcommand; `cra verify` already refused it.
+- **`cra verify-seal --at`** with an instant after the year 3000 answers on Windows too: `datetime.fromtimestamp` stops there. Not run on
+  Windows: the test puts its error in place.
+- **`scripts/srp_glossary.py check`**: an answer cut short is tried again, then exit 2. It left with a traceback, whose exit code 1 is
+  "the glossary differs".
 - **Tests.** `tests/test_unreadable_entries_20261225.py`, `tests/test_tsa_keys_20261225.py` and `tests/test_ed25519_order_20261225.py`; the CI runs the last with the Go and
-  Rust binaries. `test_level_1_and_not_2` asserted that an intermediate with an RSA key of 1024 bits passes: it now asserts the refusal.
+  Rust binaries. `tests/test_silent_cli_20261226.py`: the options. `test_level_1_and_not_2` asserted that an intermediate with an RSA key of 1024 bits passes: it now asserts the refusal.
 - **Version.** 0.17.0 because verdicts change; in `pyproject.toml`, `omega_cra_evol/__init__.py`, `action.yml`, the README and `CITATION.cff`.
 
 ## 0.16.0 — 2026-12-23 — ENISA SRP glossary "Version 1.8" (21/12/2026): i31 is a choice again, with the description it shows

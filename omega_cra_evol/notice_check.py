@@ -159,7 +159,7 @@ def check_notice(drop_path: str, ledger_path: Optional[str] = None, raw: Optiona
         notes.append("notice_sha3 is not recomputable from a cra-srp/1 file built with --previous (previous_fields was hashed "
                      "but not written); only the ledger's drop_sha3 can bind such a file")
     if ledger_path:
-        rec = _ledger_record(ledger_path, p, reasons, notes)
+        rec = _ledger_record(ledger_path, p, reasons)
         if rec is not None:
             d = rec.get("drop") if isinstance(rec.get("drop"), dict) else {}
             if d.get("drop_sha3") != drop_sha3:
@@ -189,7 +189,7 @@ def check_notice(drop_path: str, ledger_path: Optional[str] = None, raw: Optiona
     return out
 
 
-def _ledger_record(ledger_path: str, p: Dict[str, Any], reasons: List[str], notes: List[str]) -> Optional[Dict[str, Any]]:
+def _ledger_record(ledger_path: str, p: Dict[str, Any], reasons: List[str]) -> Optional[Dict[str, Any]]:
     if not os.path.isfile(ledger_path):
         reasons.append("ledger not found")
         return None

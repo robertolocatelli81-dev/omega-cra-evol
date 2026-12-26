@@ -30,7 +30,7 @@ def main() -> int:
                            sha256=wheel["sha256"], license="AGPL-3.0-or-later")]
     # runtime dependencies: none (stdlib); the optional extra 'sign' (cryptography) is not part of the wheel's requirements
     sbom = SBOMRecord(product_id=PRODUCT, product_version=version, components=comps, depth="top-level-only")
-    with open(os.path.join(out, f"{PRODUCT}-{version}-sbom.cdx.json"), "w") as f:
+    with open(os.path.join(out, f"{PRODUCT}-{version}-sbom.cdx.json"), "w", encoding="utf-8", newline="\n") as f:
         json.dump(sbom.to_cyclonedx_min(), f, indent=1)
     led = os.path.join(out, f"{PRODUCT}-{version}-cra.ledger.jsonl")
     if os.path.exists(led):
@@ -40,7 +40,7 @@ def main() -> int:
     pack_path = os.path.join(out, f"{PRODUCT}-{version}-cra_pack.json")
     pack = lk.evidence_pack(pack_path)
     v = verify_pack(pack_path)
-    with open(os.path.join(out, "SHA256SUMS"), "w") as f:
+    with open(os.path.join(out, "SHA256SUMS"), "w", encoding="utf-8", newline="\n") as f:
         for b in built:
             f.write(f"{b['sha256']}  {b['file']}\n")
     print(json.dumps({"built": built, "pack_sha3": pack["pack_sha3"], "verify_ok": v["ok"], "authenticity": v["authenticity"]}, indent=1))
