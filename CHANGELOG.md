@@ -42,10 +42,13 @@
   identifiers read on 2026-12-25).
 - **One reading of an instant on every Python.** `parse_utc`, under every instant of a record, a notice and a deadline, read more
   forms on a newer Python: a week (`2026-W52-6T…`), a comma, `+01` and a day without hyphens from 3.11, the hour 24 from 3.14. It now
-  takes what Python 3.9 reads: `YYYY-MM-DD`, any one character, `hh[:mm[:ss[.fraction]]]` and `Z`, `+hh:mm` or `+hhmm`. A ledger with
+  takes what Python 3.9 reads: `YYYY-MM-DD`, any one character, `hh[:mm[:ss[.fraction]]]` and `Z`, `+hh:mm[:ss]` or `+hhmm`. A ledger with
   another form is refused, as Python 3.9 and 3.10 refused it. A stray character that was cut in silence (`10:11:127Z` was read as second
-  12) is refused as well. Over 60,020 altered instants Python 3.9, 3.11 and 3.14 now agree on all; before, 3.9 and 3.11 differed
-  on 1,380 (measured on 2026-12-26).
+  12) is refused as well, and so is a fraction in the offset (`+00:00:00.5` is UTC up to Python 3.12 and half a second from 3.13). Over
+  60,020 altered instants (47,261 different ones) Python 3.9, 3.11 and 3.14 now agree on all; before, 3.9 and 3.11 differed on 1,380
+  (807 different ones). Over 117,483 others made inside the grammar, Python 3.9 to 3.14 agree on all (measured on 2026-12-26).
+  `cra import sbomify` converts an instant with an offset through the same reading: on Python 3.9 and 3.10 a fraction of other than 3
+  or 6 digits (`…12.5+01:00`) was a `ValueError`.
 - **Nesting.** An art14 envelope, payload or drop file is read to 512 levels and a marker to 100 parentheses, on every Python; before, the
   bound was the interpreter's (3,000 levels were refused with Python 3.11 and read with 3.12). Within the bounds, a document is read,
   and a record hashed, however deep in its own calls the caller is.
@@ -54,7 +57,9 @@
 - **An option of `cra` given an empty value is a usage error, exit 2.** Until 0.16.0 `--ledger ""` (an unset variable of a script) of
   `check-notice` passed for "not given": exit 0, the notice not looked for in the ledger; so did `--tip-key ""` (no signed tip),
   `--support-period-end ""`, `--previous ""` and `--at ""`, and, on Python 3.9 to 3.11, whose argparse drops it, `--ledger=--`
-  (measured on 2026-12-26). It holds for every option that may be left out, on every subcommand; `cra verify` already refused it.
+  (measured on 2026-12-26). It holds for every option, on every subcommand, `import sbomify` too (`--tip-key ""` there recorded the
+  filings and signed no tip), and for the options that must be given: `vuln --product ""` was exit 0, an event recorded under no
+  product. `cra verify` already refused it.
 - **`cra verify-seal --at`** with an instant after the year 3000 answers on Windows too: `datetime.fromtimestamp` stops there. Not run on
   Windows: the test puts its error in place.
 - **`scripts/srp_glossary.py check`**: an answer cut short is tried again, then exit 2. It left with a traceback, whose exit code 1 is

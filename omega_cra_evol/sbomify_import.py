@@ -238,7 +238,7 @@ def _utc(sid: str, raw: str, norms: List[Dict[str, Any]]) -> str:
     """Z / +00:00 kept as written; any other offset converted to the same instant in UTC (a normalisation)"""
     if raw.endswith("Z") or raw.endswith("+00:00"):
         return raw
-    d = datetime.fromisoformat(raw).astimezone(timezone.utc)
+    d = parse_utc(raw)   # not fromisoformat: Python 3.9 and 3.10 take a fraction of 3 or 6 digits only
     out = f"{d.year:04d}-" + d.strftime("%m-%dT%H:%M:%S") + (f".{d.microsecond:06d}" if d.microsecond else "") + "Z"
     norms.append({"sbomify_id": sid, "from": raw, "to": out, "conversion": "utc_offset"})
     return out

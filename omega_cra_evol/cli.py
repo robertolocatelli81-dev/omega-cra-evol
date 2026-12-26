@@ -342,11 +342,13 @@ class _Parser(argparse.ArgumentParser):
 
 
 def _refuse_empty(p: argparse.ArgumentParser, parser: argparse.ArgumentParser, a: argparse.Namespace, where: str) -> None:
-    """0.17.0: an optional option given "" (an unset variable of a script), or "--", which argparse makes a [] on
+    """0.17.0: an option given "" (an unset variable of a script), or "--", which argparse makes a [] on
     some versions of Python (3.9 to 3.11), passed for "not given": what it asks for was left out in silence"""
     for act in parser._actions:
+        if isinstance(act, argparse._SubParsersAction):   # `import sbomify`: its options are those of the parser below
+            _refuse_empty(p, act.choices[getattr(a, act.dest)], a, f"{where[:-2]} {getattr(a, act.dest)}: ")
         v = getattr(a, act.dest, None) if act.option_strings else None
-        if v is not act.default and (act.nargs is None and v == [] or v == "" and not act.required or isinstance(v, list) and [] in v):
+        if v is not act.default and (act.nargs is None and v == [] or v == "" or isinstance(v, list) and [] in v):
             p.error(f"{where}{act.option_strings[-1]} needs a value (got {'' if v == '' else '--'!r})")
 
 

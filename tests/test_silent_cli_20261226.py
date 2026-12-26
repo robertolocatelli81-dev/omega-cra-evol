@@ -41,13 +41,25 @@ class Instant(unittest.TestCase):
         """red before on 3.11+ for the first row, on 3.14 for the hour 24, everywhere for the last row"""
         for t in ("2026-W52-6T10:11:12Z", "2026-12-26T10:11:12,5Z", "2026-12-26T10:11:12+01", "20261226T101112Z", "2026-12-26T1011Z",
                   "2026-12-26T24:00:00Z", "2026-12-26T10:11:12+24:00", "2026-12-26T10:60:00Z", "2026-12-26", "2026-12-26T10:11:12",
-                  "2026-12-26T10:11:127Z", "2026-12-26T101Z", "2026-12-26T10:11:12\nZ", "\u0662026-12-26T10:11:12Z"):
+                  "2026-12-26T10:11:127Z", "2026-12-26T101Z", "2026-12-26T10:11:12\nZ", "\u0662026-12-26T10:11:12Z",
+                  # a fraction in the offset: UTC up to Python 3.12, half a second from 3.13
+                  "2026-12-26T10:11:12+00:00:00.5", "2026-12-26T10:11:12-00:00:00.500000", "2026-12-26T10:11:12+01:00:30.5"):
             with self.assertRaises(ValueError, msg=t):
                 parse_utc(t)
         for t, want in (("2026-12-26T10:11:12Z", "10:11:12"), ("2026-12-26 10:11:12z", "10:11:12"), (" 2026-12-26T11:11:12+0100 ", "10:11:12"),
                         ("2026-12-26T09:11-01:00", "10:11:00"), ("2026-12-26T10Z", "10:00:00"), ("2026-12-26T10:11:12.1234567Z", "10:11:12.123456"),
-                        ("2026-12-26T10:11:12.5Z", "10:11:12.500000"), ("2026-12-26T10:11:42+00:00:30", "10:11:12")):
+                        ("2026-12-26T10:11:12.5Z", "10:11:12.500000"), ("2026-12-26T10:11:42+00:00:30", "10:11:12"),
+                        ("2026-12-26\n10:11:12Z", "10:11:12")):               # any one character, as Python 3.9 reads it
             self.assertEqual(parse_utc(t).isoformat(), f"2026-12-26T{want}+00:00", t)
+
+    def test_an_imported_instant_is_converted_on_every_python(self):
+        """red before on Python 3.9 and 3.10, whose fromisoformat takes a fraction of 3 or 6 digits only: a ValueError"""
+        from omega_cra_evol.sbomify_import import _utc
+        for raw, want in (("2026-12-26T11:11:12.5+01:00", "2026-12-26T10:11:12.500000Z"), ("2026-12-26T11:11:12.1234567+01:00", "2026-12-26T10:11:12.123456Z"),
+                          ("2026-12-26T11:11:12+01:00", "2026-12-26T10:11:12Z"), ("2026-12-26T10:11:12.5Z", "2026-12-26T10:11:12.5Z"),
+                          ("2026-12-26T10:11:12.5+00:00", "2026-12-26T10:11:12.5+00:00")):
+            norms = []
+            self.assertEqual((_utc("x", raw, norms), len(norms)), (want, int(want != raw)), raw)
 
 
 def subcommands():
@@ -89,6 +101,28 @@ class SilentCommandLine(unittest.TestCase):
             self.assertFalse(os.path.exists(self.ledger), flag)       # nothing recorded
         self.assertEqual(run(*self.vuln)[0], 0)                       # control: the option absent
 
+    def test_a_required_option(self):
+        """red before: `vuln --product ""` was exit 0, an event recorded under no product"""
+        for flag in ("--product", "--version", "--id", "--aware", "--ledger"):
+            argv = list(self.vuln)
+            del argv[argv.index(flag):argv.index(flag) + 2]
+            self.refused(flag, *argv)
+            self.assertFalse(os.path.exists(self.ledger), flag)       # nothing recorded
+
+    def test_a_subcommand_of_a_subcommand(self):
+        """red before: `import sbomify --tip-key ""` recorded the filings, exit 0, and signed no tip"""
+        fix = os.path.join(os.path.dirname(os.path.abspath(__file__)), "fixtures", "sbomify_4ef6128")
+        rid = "s1AfwOnAgUPN"
+        imp = ["import", "sbomify", *self.base, "--report", os.path.join(fix, f"report_{rid}.json"),
+               "--drop-dir", os.path.join(self.d, "dd"), "--source-version", "4ef6128"]
+        for name in sorted(os.listdir(fix)):
+            if name.startswith(f"filing_{rid}_"):
+                imp += ["--filing", os.path.join(fix, name)]
+        for flag in ("--tip-key", "--support-period-end"):
+            self.refused(flag, *imp)
+            self.assertFalse(os.path.exists(self.ledger), flag)       # nothing recorded
+        self.assertEqual(run(*imp)[0], 0)                             # control: the option absent
+
     def test_a_notice_checked_without_its_ledger(self):
         fields = os.path.join(self.d, "f.json")
         with open(fields, "w", encoding="utf-8", newline="\n") as f:
@@ -113,6 +147,9 @@ class SilentCommandLine(unittest.TestCase):
         for flag in ("--renew", "--seal-key"):
             self.refused(flag, "seal", *self.base, "--pack-sha3", "ab" * 32)
             self.assertFalse(os.path.exists(self.ledger), flag)
+        if DASHES_LOST:                                               # a repeatable option: argparse makes it [[]]
+            rc, out, err = run("verify-seal", "--ledger", self.ledger, "--tsa-cert=--")
+            self.assertEqual((rc, out, "--tsa-cert needs a value (got '--')" in err), (2, "", True), err)
 
     def test_the_instants(self):
         self.refused("--at", "verify-seal", "--ledger", self.ledger)

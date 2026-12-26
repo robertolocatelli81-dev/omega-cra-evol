@@ -39,9 +39,10 @@ KINDS = ("vulnerability", "incident")
 STATUSES = ("aware", "early_warning_sent", "notified", "fixed", "final_reported")
 
 
-# what fromisoformat of Python 3.9, the oldest one declared, reads; any one character between the day and the hour
+# what fromisoformat of Python 3.9, the oldest one declared, reads; any one character between the day and the hour. No
+# fraction in the offset: "+00:00:00.5" is UTC up to Python 3.12 and half a second from 3.13
 _INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:.(?:[01][0-9]|2[0-3])(?::[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{6})?)?)?"
-                      r"(?:[+-][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{6})?)?)?)?", re.S)
+                      r"(?:[+-][0-9]{2}:[0-9]{2}(?::[0-9]{2})?)?)?", re.S)
 
 
 def parse_utc(ts: str) -> datetime:
