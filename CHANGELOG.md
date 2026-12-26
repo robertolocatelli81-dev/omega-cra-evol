@@ -40,6 +40,12 @@
 - **Vulnerability feeds.** An OSV answer with a vulnerability whose id, or whose aliases, cannot be read is an error: it was passed over, so a component
   could answer "none". `cra feeds` prints `entries_unreadable` for CISA KEV and ENISA EUVD (0 in both, of 1,867 and 1,902
   identifiers read on 2026-12-25).
+- **One reading of an instant on every Python.** `parse_utc`, under every instant of a record, a notice and a deadline, read more
+  forms on a newer Python: a week (`2026-W52-6T…`), a comma, `+01` and a day without hyphens from 3.11, the hour 24 from 3.14. It now
+  takes what Python 3.9 reads: `YYYY-MM-DD`, any one character, `hh[:mm[:ss[.fraction]]]` and `Z`, `+hh:mm` or `+hhmm`. A ledger with
+  another form is refused, as Python 3.9 and 3.10 refused it. A stray character that was cut in silence (`10:11:127Z` was read as second
+  12) is refused as well. Over 60,020 altered instants Python 3.9, 3.11 and 3.14 now agree on all; before, 3.9 and 3.11 differed
+  on 1,380 (measured on 2026-12-26).
 - **Nesting.** An art14 envelope, payload or drop file is read to 512 levels and a marker to 100 parentheses, on every Python; before, the
   bound was the interpreter's (3,000 levels were refused with Python 3.11 and read with 3.12). Within the bounds, a document is read,
   and a record hashed, however deep in its own calls the caller is.

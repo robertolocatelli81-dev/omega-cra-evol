@@ -39,6 +39,11 @@ KINDS = ("vulnerability", "incident")
 STATUSES = ("aware", "early_warning_sent", "notified", "fixed", "final_reported")
 
 
+# what fromisoformat of Python 3.9, the oldest one declared, reads; any one character between the day and the hour
+_INSTANT = re.compile(r"[0-9]{4}-[0-9]{2}-[0-9]{2}(?:.(?:[01][0-9]|2[0-3])(?::[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{6})?)?)?"
+                      r"(?:[+-][0-9]{2}:[0-9]{2}(?::[0-9]{2}(?:\.[0-9]{6})?)?)?)?", re.S)
+
+
 def parse_utc(ts: str) -> datetime:
     """ISO-8601 WITH zone → aware UTC datetime. A naive value is REFUSED: a local time read as UTC would move the
     legal clock by hours. Raises ValueError."""
@@ -48,6 +53,8 @@ def parse_utc(ts: str) -> datetime:
     t = re.sub(r"([+-]\d{2})(\d{2})$", r"\1:\2", t)   # +0000 → +00:00 (Python < 3.11)
     # a fraction of seconds as 6 digits, cut not rounded: Python 3.9 takes 3 or 6 digits only, 3.11+ cuts after 6
     t = re.sub(r"(:\d{2}\.)(\d{1,6})\d*(?=[+-]|$)", lambda m: m.group(1) + m.group(2).ljust(6, "0"), t)
+    if not _INSTANT.fullmatch(t):   # 3.11+ reads weeks, commas, +01 and 3.14 the hour 24: one ledger, one answer
+        raise ValueError(f"{ts!r}: not an instant YYYY-MM-DDThh:mm:ss with a zone (Z or +hh:mm)")
     d = datetime.fromisoformat(t)
     if d.tzinfo is None:
         raise ValueError(f"{ts!r}: timezone required (use Z or +hh:mm); a naive local time is not a legal instant")

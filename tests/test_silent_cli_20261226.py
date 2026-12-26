@@ -18,6 +18,7 @@ from unittest import mock
 sys.path.insert(0, os.path.dirname(os.path.dirname(os.path.abspath(__file__))))
 from omega_cra_evol import cli  # noqa: E402
 from omega_cra_evol.locker import EvidenceLocker  # noqa: E402
+from omega_cra_evol.vuln import parse_utc  # noqa: E402
 
 
 _ARGS = argparse.ArgumentParser()
@@ -33,6 +34,20 @@ def run(*argv):
         except SystemExit as e:
             rc = e.code
     return rc, out.getvalue(), err.getvalue()
+
+
+class Instant(unittest.TestCase):
+    def test_one_grammar_on_every_python(self):
+        """red before on 3.11+ for the first row, on 3.14 for the hour 24, everywhere for the last row"""
+        for t in ("2026-W52-6T10:11:12Z", "2026-12-26T10:11:12,5Z", "2026-12-26T10:11:12+01", "20261226T101112Z", "2026-12-26T1011Z",
+                  "2026-12-26T24:00:00Z", "2026-12-26T10:11:12+24:00", "2026-12-26T10:60:00Z", "2026-12-26", "2026-12-26T10:11:12",
+                  "2026-12-26T10:11:127Z", "2026-12-26T101Z", "2026-12-26T10:11:12\nZ", "\u0662026-12-26T10:11:12Z"):
+            with self.assertRaises(ValueError, msg=t):
+                parse_utc(t)
+        for t, want in (("2026-12-26T10:11:12Z", "10:11:12"), ("2026-12-26 10:11:12z", "10:11:12"), (" 2026-12-26T11:11:12+0100 ", "10:11:12"),
+                        ("2026-12-26T09:11-01:00", "10:11:00"), ("2026-12-26T10Z", "10:00:00"), ("2026-12-26T10:11:12.1234567Z", "10:11:12.123456"),
+                        ("2026-12-26T10:11:12.5Z", "10:11:12.500000"), ("2026-12-26T10:11:42+00:00:30", "10:11:12")):
+            self.assertEqual(parse_utc(t).isoformat(), f"2026-12-26T{want}+00:00", t)
 
 
 def subcommands():

@@ -8,7 +8,6 @@ C9 tests/test_marker_fallback_20261118.py:46 riferimento del test: None = packag
 C9 tests/test_sbom_sources.py:607 None = pacchetto non installato: il controllo sulla distribuzione vera non si applica
 C9 verifiers/states_bench.py:308 None = nessun JSON in uscita: il banco lo confronta come divergenza
 C13 omega_cra_evol/sbomify_import.py:241 il valore è già passato da _instant: grammatica RFC 3339 chiusa e is_instant
-C13 omega_cra_evol/vuln.py:51 limite noto, non corretto: da Python 3.11 fromisoformat legge altre forme ISO 8601 (settimana, virgola, «+01»), da 3.14 l'ora 24; chiuderlo rifiuterebbe registri già scritti. Il formato datetime dei glossari nuovi è chiuso da is_instant
 C19 omega_cra_evol/cli.py:559 ogni pin è letto da _pins_pem prima di tutto: file mancante, vuoto, `--` e non-certificato danno exit 2 col motivo (misurato 26/12/2026)
 C19 omega_cra_evol/cli.py:568 ogni pin è letto da _pins_pem prima di tutto: file mancante, vuoto, `--` e non-certificato danno exit 2 col motivo (misurato 26/12/2026)
 C25 scripts/repro_sdist.py:42 il file è creato con open(…, "xb"): un nome già presente, anche un link, è un errore e non viene seguito
