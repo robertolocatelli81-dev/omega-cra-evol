@@ -37,6 +37,13 @@
       "why": "validation of the SPDX exports in the CI (.github/workflows/ci.yml)"
     },
     {
+      "id": "packaging",
+      "kind": "pypi",
+      "ref": "packaging",
+      "pinned": "26.4",
+      "why": "the second implementation of tests/test_marker_fallback_20261118.py in the CI (.github/workflows/ci.yml, job test, extras full)"
+    },
+    {
       "id": "d-krausz-verification-state",
       "kind": "ietf-draft",
       "ref": "draft-krausz-verification-state",

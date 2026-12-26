@@ -28,3 +28,21 @@ jobs:
         env:
           GITHUB_TOKEN: ${{ github.token }}
         run: python3 .nucleo/fonti.py check SOURCES.json
+  # The three tests that read the network (CRA_REAL_NET=1: 18 release SBOMs and 13 VEX documents by URL and sha256;
+  # CRA_LIVE_FEEDS=1: the positive control of OSV and the size of CISA KEV) ran in no job. Weekly, as the sources above.
+  network-tests:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
+        with:
+          python-version: "3.13"
+      - run: python -m pip install ".[sign,schema]"
+      - name: The tests skipped without CRA_REAL_NET=1 and CRA_LIVE_FEEDS=1
+        env:
+          CRA_REAL_NET: "1"
+          CRA_LIVE_FEEDS: "1"
+        run: python -m unittest -v tests.test_feeds_and_interop tests.test_sbom_rules_20261118b tests.test_vex_declared_format_20261118
