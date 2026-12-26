@@ -19,7 +19,7 @@ jobs:
     # macOS arm64 and Windows: setup-python's "3.9" is 3.9.13, the last 3.9 build published for them.
     strategy:
       fail-fast: false
-      max-parallel: 5   # at most five macOS jobs at a time on the account (docs.github.com/en/actions/reference/limits)
+      max-parallel: 5
       matrix:
         os: [ubuntu-latest, macos-latest, windows-latest]
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
