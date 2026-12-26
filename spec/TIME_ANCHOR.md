@@ -132,7 +132,7 @@ reason, written to `fn.log`, and the function returns `False`:
    that level, measured on 2026-12-11 with 1.1.1w, so `ts -verify` also gets `-propquery ""`, an option 1.1.1 does not
    know, and there the check is not run).
    **Every key of the path is admitted** (0.17.0, 25/12/2026). openssl gets only the certificates, of the token and of the
-   pins, whose key rule 6 of omega-nucleo-comune's "A check by openssl" (v0.9.1, copied unmodified into
+   pins, whose key rule 6 of omega-nucleo-comune's "A check by openssl" (v0.10.0, copied unmodified into
    `omega_cra_evol/_nucleo/`) admits on the day of "The day" below, and the signer certificate's key must be admitted too:
    RSA of 3000 bits or more, of 1900 to 2999 bits before 2029-01-01, of 1024 to 1899 bits before 2019-10-01, each with a public
    exponent over 2^16 and under 2^256 (ETSI TS 119 312 §6.2.2.1; `weak_key`: of the 148 roots of a Debian store, three RSA keys of

@@ -120,9 +120,6 @@ which says nothing about identifiers.
   dependency; the differential oracle across Python, JS, Go and Rust on the three systems; the
   official CycloneDX CLI and SPDX tools on the SBOM fixtures; gitleaks on the whole history. A weekly workflow
   re-reads ENISA's SRP glossary page and fails on any difference from the vendored snapshot.
-- **Public demo:** [omega-cra-evol-demo](https://github.com/robertolocatelli81-dev/omega-cra-evol-demo) installs a release
-  three ways (index, attested image, GitHub Action) on clean GitHub-hosted runners, every week, and verifies the
-  release's signed evidence pack with each (the index job also requires a tampered copy to fail).
 - **Attested container image and GitHub Action:** below, under Install.
 - **Archived:** Zenodo concept DOI [10.5281/zenodo.24172960](https://doi.org/10.5281/zenodo.24172960) (resolves to the
   latest version); `CITATION.cff`.

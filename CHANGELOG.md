@@ -28,7 +28,7 @@
   on 2026-12-25 on 0.16.0). Making one takes the private key: it is no forgery by a third party, but one signature that verifiers of
   RFC 8032 judge differently. Both are refused now, and the key too when x = 0 with the sign bit set; the reasons do not
   change. Small-order keys have been refused since 0.3.2. The composite check with an Ed25519 half, which no seal uses, refuses the same.
-- **omega-nucleo-comune 0.9.1** (was 0.5.0) in `omega_cra_evol/_nucleo/`; the CI checks the copy against the tag's commit.
+- **omega-nucleo-comune 0.10.0** (was 0.5.0) in `omega_cra_evol/_nucleo/`; the CI checks the copy against the tag's commit.
 - **A record whose kind cannot be read (security).** Until 0.16.0 the four verifiers, `cra verify-seal`, `cra check-notice` and the locker
   passed over a ledger entry whose `kind` is absent or not a string: with `"kind": ["cra_sbom"]` and a false `record_sha3` the pack was
   `anchored`, "records bound" (measured on 2026-12-25). It is a FAIL of `ledger-chain` now, and so is, in `source-documents`, a `source` that is
