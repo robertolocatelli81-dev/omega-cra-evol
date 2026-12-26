@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.17.0 — 2026-12-25 — security: the keys of a TSA's path, and Ed25519 keys and R of a wrong order
+## 0.17.0 — 2026-12-26 — security: the keys of a TSA's path, and Ed25519 keys and R of a wrong order
 
 - **A TSA's path with a key that is too weak (security).** From 0.12.0, the first version that verifies a TSA, to 0.16.0 a seal
   record was attested (`temporal_trust: "verified"`) with an RSA key of 1024 bits, a key on secp256k1 or one on P-224 as the

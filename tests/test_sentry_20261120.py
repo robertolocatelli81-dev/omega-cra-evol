@@ -687,6 +687,12 @@ class Markers(unittest.TestCase):
                         self.assertIsNone(sbom.marker_applies("(" * n + inner + ")" * n), n)          # never a traceback
                         self.assertIsNone(sbom.marker_applies("(" * n + inner), n)
                     self.assertIsNone(sbom.marker_applies("(" * n))
+                # the bound itself is read, and a parenthesis inside a string is not one of the marker (review of 26/12/2026:
+                # `>=` for `>`, and the count taken on the whole text, passed the suite)
+                self.assertIs(sbom.marker_applies("(" * 100 + "python_version >= '3'" + ")" * 100), True)
+                self.assertIs(sbom.marker_applies("(" * 100 + "python_version < '2.0'" + ")" * 100), False)
+                self.assertIs(sbom.marker_applies("os_name == '" + "(" * 101 + "'"), False)
+                self.assertIs(sbom.marker_applies('os_name != "' + ")(" * 101 + '"'), True)
 
     def test_marker_of_two_megabytes_in_the_fallback(self):
         ok, out = run_child(FALLBACK, "100000")

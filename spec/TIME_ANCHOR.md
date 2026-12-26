@@ -134,7 +134,9 @@ reason, written to `fn.log`, and the function returns `False`:
    **Every key of the path is admitted** (0.17.0, 25/12/2026). openssl gets only the certificates, of the token and of the
    pins, whose key rule 6 of omega-nucleo-comune's "A check by openssl" (v0.9.1, copied unmodified into
    `omega_cra_evol/_nucleo/`) admits on the day of "The day" below, and the signer certificate's key must be admitted too:
-   RSA of 3000 bits or more, of 1900 to 2999 bits before 2029-01-01, of 1024 to 1899 bits before 2019-10-01; ECDSA on P-256,
+   RSA of 3000 bits or more, of 1900 to 2999 bits before 2029-01-01, of 1024 to 1899 bits before 2019-10-01, each with a public
+   exponent over 2^16 and under 2^256 (ETSI TS 119 312 §6.2.2.1; `weak_key`: of the 148 roots of a Debian store, three RSA keys of
+   2048 bits are refused for their exponent, 3 or 43147, measured on 2026-12-26); ECDSA on P-256,
    P-384, P-521 or brainpoolP256r1, P384r1, P512r1; Ed25519 and Ed448 with a point of the subgroup of order L; ML-DSA;
    SLH-DSA of 192 and 256 bits; no RSA key that fails the tests of NIST SP 800-89 §5.3.3. The sources and the reasons are in that rule.
    Of more than 8 pinned certificates, only those a path of this token can hold are judged and given to openssl: those whose
