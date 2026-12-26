@@ -59,7 +59,7 @@ recomputed, verified `anchored` in the four verifiers and in the Python CLI: 12 
 that already failed, without a named reason (no `idx`, no `prev_hash`, no `self_hash`, `idx` true), and the entry without
 `ts` after an earlier broken entry (FAIL before and after, for the earlier break).
 
-`verifiers/differential.py` builds 219 fixtures (206 on 0.16.0, 186 on 2026-10-11, 169 before) with the Python library — intact (unsigned, signed, trusted, with a
+`verifiers/differential.py` builds 223 fixtures (206 on 0.16.0, 186 on 2026-10-11, 169 before) with the Python library — intact (unsigned, signed, trusted, with a
 signed tip, ledger elsewhere, an ingested SBOM with its generator document stored) and tampered (pack field, re-hashed
 pack, broken record digest, re-linked chain, sidecar signer/fingerprint rewritten, wrong trust store, truncated /
 unsealed tail under a trusted log key, wrong log key, ledger required but missing, NaN and duplicate-key lines, empty

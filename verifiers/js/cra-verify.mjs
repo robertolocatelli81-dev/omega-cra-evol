@@ -508,10 +508,12 @@ function sourceDocuments(lp, entries, require) {
 function main(argv) {
   const args = argv.slice(2); let pack = null, ledger = null, trust = null, key = null, requireSources = false;
   const usage = () => { console.error("usage: cra-verify.mjs <pack.json> [--ledger path] [--trust-store file] [--log-pubkey hex] [--require-sources]"); return 2; };
+  const given = new Set();   // 0.17.0: a flag with a value is given once
   for (let i = 0; i < args.length; i++) {
     const eq = args[i].match(/^(--ledger|--trust-store|--log-pubkey)=(.*)$/);   // --flag=value is the same as --flag value (argparse accepts both)
     if (eq) { args.splice(i, 1, eq[1], eq[2]); }
     const val = () => { if (i + 1 >= args.length || args[i + 1] === "" || args[i + 1].startsWith("-")) return null; return args[++i]; };   // a flag without a value, or with "", is a usage error — never a silent default
+    if (["--ledger", "--trust-store", "--log-pubkey"].includes(args[i])) { if (given.has(args[i])) return usage(); given.add(args[i]); }
     if (args[i] === "--ledger") { ledger = val(); if (ledger === null) return usage(); }
     else if (args[i] === "--trust-store") {
       const f = val(); if (f === null) return usage();

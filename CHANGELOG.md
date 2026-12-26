@@ -60,6 +60,10 @@
   (measured on 2026-12-26). It holds for every option, on every subcommand, `import sbomify` too (`--tip-key ""` there recorded the
   filings and signed no tip), and for the options that must be given: `vuln --product ""` was exit 0, an event recorded under no
   product. `cra verify` already refused it.
+- **An option of `cra` with a value given twice is a usage error, exit 2.** Until 0.16.0 the last one was taken and nothing said of the
+  first: `cra verify PACK --log-pubkey A --log-pubkey B` checked B alone. The JavaScript, Go and Rust verifiers did the same, and
+  refuse it now. The options made to be repeated are as before. `tests/test_option_once_20261226.py`; `cli_repeated_*` of
+  `verifiers/differential.py`.
 - **`cra verify-seal --at`** with an instant after the year 3000 answers on Windows too: `datetime.fromtimestamp` stops there. Not run on
   Windows: the test puts its error in place.
 - **`scripts/srp_glossary.py check`**: an answer cut short is tried again, then exit 2. It left with a traceback, whose exit code 1 is

@@ -500,6 +500,9 @@ fn main() {
     let mut require_sources = false;
     let mut i = 0;
     while i < args.len() {
+        if match args[i].as_str() { "--ledger" => ledger.is_some(), "--trust-store" => trust_file.is_some(), "--log-pubkey" => key.is_some(), _ => false } {
+            say(&format!("usage: {} given more than once", args[i])); std::process::exit(2);   // 0.17.0
+        }
         match args[i].as_str() {
             "--ledger" => { i += 1; ledger = Some(flag_value(&args, i, "--ledger")); }
             "--trust-store" => { i += 1; trust_file = Some(flag_value(&args, i, "--trust-store")); }

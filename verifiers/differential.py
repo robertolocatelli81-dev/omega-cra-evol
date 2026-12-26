@@ -516,7 +516,7 @@ def cases(base):
         build_with_source(d, "absent"); return {"raw_args": ["--require-source"]}       # a typo must never verify PASS on an absent document
     case("cli_unknown_flag", unknown_flag, cli=True)
     def equals_form(d):   # --flag=value is accepted by argparse: the three accept it too, with the same verdict (tip checked → anchored)
-        lk, key, pack, pk = build(d); return {"key": key[1], "raw_args": [f"--log-pubkey={key[1]}"]}   # the reference row takes `key`; the CLIs get both forms
+        lk, key, pack, pk = build(d); return {"key": key[1], "raw_args": [f"--log-pubkey={key[1]}"]}   # the reference row takes `key`; the CLIs get the = form
     case("cli_flag_equals_form_ok", equals_form)
     def equals_form_wrong_key(d):
         build(d); return {"key": "11" * 32, "raw_args": ["--log-pubkey=" + "11" * 32]}
@@ -550,6 +550,17 @@ def cases(base):
     def flag_then_flag(d):
         build(d); return {"raw_args": ["--ledger", "--require-sources"]}   # a value that is a flag is a missing value: usage in all four
     case("cli_value_flag_followed_by_flag", flag_then_flag, cli=True)
+    def repeated(*args):   # 0.17.0: a value flag given twice, both values good: the last was taken in the four, the first dropped in silence
+        def made(d):
+            _, key, _, _ = build(d, sign=True)
+            with open(os.path.join(d, "trust.json"), "w", encoding="utf-8", newline="\n") as f:
+                json.dump({"acme-ci": key[1]}, f)
+            return {"raw_args": [a.replace("D/", d + os.sep) for a in args]}
+        return made
+    case("cli_repeated_ledger", repeated("--ledger", "D/l.jsonl", "--ledger", "D/l.jsonl"), cli=True)
+    case("cli_repeated_ledger_eq", repeated("--ledger=D/l.jsonl", "--ledger", "D/l.jsonl"), cli=True)
+    case("cli_repeated_trust_store", repeated("--trust-store", "D/trust.json", "--trust-store=D/trust.json"), cli=True)
+    case("cli_repeated_log_pubkey", repeated("--log-pubkey", "11" * 32, "--log-pubkey", "22" * 32), cli=True)
     def dash_pack(d):
         build(d); return {"pack": "-"}
     case("cli_pack_is_a_dash", dash_pack, cli=True)
@@ -804,7 +815,8 @@ def run_cli(cmd, pack, opts):
     args = list(cmd) + [pack]
     if opts.get("ledger") is not None: args += ["--ledger", opts["ledger"]]
     if opts.get("trust") is not None: args += ["--trust-store", opts["trust"]]
-    if opts.get("key") is not None: args += ["--log-pubkey", opts["key"]]
+    if opts.get("key") is not None and not any(x.startswith("--log-pubkey=") for x in opts.get("raw_args", ())):   # one form of the two: a flag is given once
+        args += ["--log-pubkey", opts["key"]]
     if opts.get("require_sources"): args += ["--require-sources"]
     args += opts.get("raw_args", [])
     hazard = bool(opts.get("hazard"))

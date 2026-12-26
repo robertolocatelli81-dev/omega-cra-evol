@@ -310,11 +310,30 @@ class _Version(argparse.Action):
         parser.exit()
 
 
+class _Once(argparse._StoreAction):
+    """An option with a value is given once: of two, argparse keeps the last and says nothing of the first."""
+    def __call__(self, parser: Any, namespace: argparse.Namespace, values: Any, option_string: str | None = None) -> None:
+        if option_string is not None:
+            if self.dest in parser._given:
+                raise argparse.ArgumentError(self, "given more than once")
+            parser._given.add(self.dest)
+        super().__call__(parser, namespace, values, option_string)
+
+
 class _Parser(argparse.ArgumentParser):
     """argparse with its output through the writers above. Every message argparse prints (the usage and error lines
     of a usage error, exit 2) goes through `_print_message` to stderr with a write that never raises (argparse's own:
     with stderr full or its reader gone the interpreter's last flush exited 120; with stderr closed the usage went to
     STDOUT, exit 1). `--help` and `--version` print the command's output: not written whole, the exit is 74."""
+
+    def __init__(self, *args: Any, **kwargs: Any) -> None:
+        super().__init__(*args, **kwargs)
+        for action in (None, "store"):   # what add_argument makes, of the groups too
+            self.register("action", action, _Once)
+
+    def parse_known_args(self, args: Any = None, namespace: Any = None) -> Any:
+        self._given: set[str] = set()
+        return super().parse_known_args(args, namespace)
 
     def _print_outcome(self, text: str) -> None:
         try:

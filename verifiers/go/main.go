@@ -787,11 +787,17 @@ func main() {
 	var pack, ledger, trustFile, key string
 	requireSources := false
 	args := os.Args[1:]
+	given := map[string]bool{}
 	next := func(i int) string { // a flag without its value (or whose "value" is a flag) is a usage error, never a panic
 		if i+1 >= len(args) || strings.HasPrefix(args[i+1], "-") {
 			fmt.Fprintln(os.Stderr, "usage: cra-verify <pack.json> [--ledger path] [--trust-store file] [--log-pubkey hex] [--require-sources]")
 			os.Exit(2)
 		}
+		if given[args[i]] { // 0.17.0: a flag with a value is given once
+			fmt.Fprintf(os.Stderr, "usage: %s given more than once\n", args[i])
+			os.Exit(2)
+		}
+		given[args[i]] = true
 		return args[i+1]
 	}
 	for i := 0; i < len(args); i++ {
