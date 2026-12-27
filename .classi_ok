@@ -26,7 +26,7 @@ C115 tests/test_time_anchor_closed_20261115.py:192 la riga asserisce già la cop
 C115 tests/test_time_anchor_ess_absent_20261118.py:270 la riga asserisce già la coppia (esito, motivo) o l'esito nella riga prima
 C115 tests/test_time_anchor_ess_absent_20261118.py:297 la riga asserisce già la coppia (esito, motivo) o l'esito nella riga prima
 C115 tests/test_time_anchor_pins_20261210.py:73 la riga asserisce già la coppia (esito, motivo) o l'esito nella riga prima
-C115 tests/test_time_anchor_pins_20261210.py:279 la riga asserisce già la coppia (esito, motivo) o l'esito nella riga prima
+C115 tests/test_time_anchor_pins_20261210.py:280 la riga asserisce già la coppia (esito, motivo) o l'esito nella riga prima
 C115 tests/test_tsa_keys_20261225.py:93 la riga asserisce già la coppia (esito, motivo) o l'esito nella riga prima
 C123 tests/test_openssl_not_cwd_20261217.py:86 sostituto di subprocess.run(argv, **k) con la stessa firma della chiamata: test verde (misurato 26/12/2026)
 C135 omega_cra_evol/time_anchor.py:72 un pin sotto «X509 CERTIFICATE» o «TRUSTED CERTIFICATE» è rifiutato con ValueError prima di openssl, chiave buona o debole (misurato 26/12/2026); gli altri lettori vedono quei pin o un file scritto da openssl

@@ -316,7 +316,8 @@ class EvidenceLocker:
                 checked = check_attachment(fmt, doc)
             except ValueError as e:
                 raise ValueError(f"attachment {i} ({fmt}): {e}") from None
-            doc = floatfree(doc)
+            with deep_recursion():                # two calls a level: an attachment of 500 levels is over the default limit
+                doc = floatfree(doc)
             att.append({"format": fmt, "document": doc, "document_sha3": sha3_hex(doc),
                         **{k: v for k, v in checked.items() if k in ("schema_check", "format_not_met", "format_not_met_examples")}})
         try:

@@ -18,10 +18,16 @@
 - **The temporary folder of the TSA check** is of its owner alone on Windows too: before Python 3.13 the one of `tempfile` takes there
   the access list of the folder above.
 - **A schema check that ended the process.** The JSON Schema check of a CycloneDX, SPDX or OpenVEX document ran on the stack its caller had
-  left. A CycloneDX document of 254 levels of components, which the parser admits, takes 1.2 MB of stack under Python 3.10 (0.9 MB
-  under 3.9; measured on 2026-12-27, on 0.16.0 too): from the `cra` command, within the 2 MB of Windows; from a program that calls the
-  library 800 calls deep, or on a thread with a small stack, the process ended with no answer. The check now runs on a thread with
-  16 MiB of its own.
+  left. A CycloneDX document of 254 levels of components, which the parser admits, takes 1.2 MB of stack under Python 3.10 (0.9 MB under
+  3.9; measured on Linux x86-64 on 2026-12-27, on 0.16.0 too): from the `cra` command, within the 2 MB of Windows; from a program that calls
+  the library 800 calls deep, or on a thread with a small stack, the process ended with no answer. The check now runs on a thread with 16
+  MiB of its own; where no thread can be started (a limit on processes) it runs on the stack of the caller, as before.
+- **Two threads at once in a deep document.** The recursion limit of the interpreter is one per process, and the first thread to finish
+  put the old one back while another was still reading: of 96 checks of a CycloneDX document of 254 levels on 16 threads, 1 or 2 were
+  refused as `nested too deep`, and the limit stayed at 8000 afterwards (measured on 2026-12-27, on 0.16.0 too). The last one out puts
+  it back now.
+- **An attachment of 497 to 508 levels** (`cra vuln --vex`) left with a traceback of `RecursionError` and exit 1, nothing recorded, in
+  0.16.0 too. It is recorded now; from 509 levels the record is over the 512 of a ledger line, and that is the reason it is refused with.
 - **An unknown option of the JavaScript `verifyPack`** throws a `TypeError` that names it (verifiers/README.md). Until 0.16.0 it was passed
   over: `requireSource: true` on a pack without its sources answered `ok: true`. The command line already refused an unknown flag, and
   in Python an unknown argument is a `TypeError`; the Go and Rust functions take their arguments by position.

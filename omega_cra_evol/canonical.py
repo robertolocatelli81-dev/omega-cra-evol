@@ -82,17 +82,26 @@ class deep_recursion:
     level once hooks are involved (measured 20/09/2026: parse_line stopped at 332 with the default limit of 1000).
     Raise the limit while (de)serialising a profile-bounded document, restore it after."""
     NEEDED = 8000
+    _lock = threading.Lock()
+    _inside = 0          # how many are open, in any thread: the limit is one per process, and the last out restores it
+    _old = 0
 
     def __enter__(self) -> "deep_recursion":
         import sys
-        self.old = sys.getrecursionlimit()
-        if self.old < self.NEEDED:
-            sys.setrecursionlimit(self.NEEDED)
+        with deep_recursion._lock:
+            if deep_recursion._inside == 0:
+                deep_recursion._old = sys.getrecursionlimit()
+                if deep_recursion._old < self.NEEDED:
+                    sys.setrecursionlimit(self.NEEDED)
+            deep_recursion._inside += 1
         return self
 
     def __exit__(self, *a: object) -> None:   # None: never suppresses the exception (as False did)
         import sys
-        sys.setrecursionlimit(self.old)
+        with deep_recursion._lock:
+            deep_recursion._inside -= 1
+            if deep_recursion._inside == 0:
+                sys.setrecursionlimit(deep_recursion._old)
 
 
 _STACK_LOCK = threading.Lock()
@@ -108,15 +117,21 @@ def on_deep_stack(fn: Callable[[], Any]) -> Any:
             out[:] = (fn(), None)
         except BaseException as e:   # raised below, in the caller's thread
             out[:] = (None, e)
+    t = threading.Thread(target=run, daemon=True)   # daemon: an interrupted command does not wait for the check
     with deep_recursion():
         with _STACK_LOCK:            # the size is one per process
             old = threading.stack_size(16 << 20)
             try:
-                t = threading.Thread(target=run)
                 t.start()
+                started = True
+            except RuntimeError:     # no thread to be had: a limit on processes, an interpreter that is closing
+                started = False
             finally:
                 threading.stack_size(old)
-        t.join()
+        if not started:
+            return fn()              # on the stack of the caller, as until 0.16.0
+        while t.is_alive():          # a join without a timeout cannot be interrupted on Windows before Python 3.13
+            t.join(0.2)
     if out[1] is not None:
         raise out[1]
     return out[0]

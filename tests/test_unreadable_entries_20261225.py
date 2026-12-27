@@ -12,6 +12,7 @@ import subprocess
 import sys
 import tempfile
 import threading
+import time
 import unittest
 from unittest import mock
 
@@ -21,6 +22,7 @@ sys.path.insert(0, HERE)
 import test_time_anchor_key_id_20261117 as K  # noqa: E402
 from omega_cra_evol import art14_attest, canonical, cli, feeds, notice_check, sbom, time_anchor as TA  # noqa: E402
 from omega_cra_evol.locker import EvidenceLocker, _bind  # noqa: E402
+from omega_cra_evol.vuln import VulnerabilityRecord  # noqa: E402
 from omega_cra_evol.verify_pack import verify_pack  # noqa: E402
 
 UNREAD = ({}, {"kind": None}, {"kind": ["cra_sbom"]}, {"kind": 5}, {"kind": ""})
@@ -186,7 +188,7 @@ class Nesting(unittest.TestCase):
 
     @unittest.skipUnless(importlib.util.find_spec("jsonschema"), "needs jsonschema")
     def test_a_schema_check_does_not_end_the_process(self):
-        """called on a thread with 512 KiB of stack; before 0.17.0 a segmentation fault under Python 3.9 and 3.10"""
+        """called on a thread with 512 KiB of stack; before 0.17.0 a segmentation fault under Python 3.9, 3.10 and 3.11"""
         code = """if True:
             import threading
             from omega_cra_evol import sbom
@@ -207,6 +209,62 @@ class Nesting(unittest.TestCase):
         self.assertIsNot(canonical.on_deep_stack(threading.current_thread), threading.current_thread())
         with self.assertRaisesRegex(KeyError, "gone"):
             canonical.on_deep_stack(lambda: {}["gone"])
+        with self.assertRaises(SystemExit):                    # not an Exception: it reaches the caller all the same
+            canonical.on_deep_stack(lambda: sys.exit(3))
+
+    def test_on_deep_stack_without_a_thread_runs_on_the_caller(self):
+        with mock.patch.object(threading.Thread, "start", side_effect=RuntimeError("can't start new thread")):
+            self.assertIs(canonical.on_deep_stack(threading.current_thread), threading.current_thread())
+            self.assertEqual(canonical.on_deep_stack(lambda: canonical.on_deep_stack(lambda: 7)), 7)   # no lock is held meanwhile
+        self.assertEqual(threading.stack_size(), 0)
+
+    def test_an_interrupt_does_not_wait_for_the_check(self):
+        """a thread that is not a daemon is waited for when the interpreter closes: under Python 3.13 a Ctrl-C ended the command
+        only when the check did (24 s of 25, measured on Linux)"""
+        code = """if True:
+            import _thread, threading, time
+            from omega_cra_evol import canonical
+            def check():
+                end = time.time() + 40
+                while time.time() < end:
+                    sum(range(1000))
+            threading.Timer(1, _thread.interrupt_main).start()
+            canonical.on_deep_stack(check)"""
+        t = time.time()
+        p = subprocess.run([sys.executable, "-B", "-c", code], cwd=os.path.dirname(HERE), capture_output=True, text=True, timeout=300)
+        self.assertIn("KeyboardInterrupt", p.stderr)
+        self.assertLess(time.time() - t, 30)
+
+    def test_the_limit_stays_while_another_thread_is_inside(self):
+        self.addCleanup(sys.setrecursionlimit, sys.getrecursionlimit())
+        sys.setrecursionlimit(1000)                            # whatever the tests before have left
+        before, inside, leave, seen = 1000, threading.Event(), threading.Event(), []
+
+        def other():
+            with canonical.deep_recursion():
+                inside.set()
+                leave.wait(60)
+                seen.append(sys.getrecursionlimit())
+        t = threading.Thread(target=other)
+        with canonical.deep_recursion():
+            t.start()
+            inside.wait(60)
+        leave.set()
+        t.join()
+        self.assertEqual((seen, sys.getrecursionlimit()), ([max(before, canonical.deep_recursion.NEEDED)], before))
+
+    def test_an_attachment_of_500_levels_is_recorded(self):
+        """before: a RecursionError out of floatfree (0.16.0 too), and `cra vuln --vex` left with a traceback"""
+        x = 1
+        for _ in range(500):
+            x = {"a": x}
+        doc = {"document": {"csaf_version": "2.0", "category": "csaf_vex", "title": "t", "publisher": {}, "tracking": {}}, "product_tree": x}
+        d = tempfile.mkdtemp()
+        self.addCleanup(shutil.rmtree, d, ignore_errors=True)
+        lk = EvidenceLocker(os.path.join(d, "l.jsonl"), "p", "1")
+        lk.record_vulnerability(VulnerabilityRecord("p", "CVE-2023-44487", False, "2026-11-18T09:00:00Z"), attachments=[{"format": "csaf-2.0", "document": doc}])
+        with open(os.path.join(d, "l.jsonl"), encoding="utf-8") as f:
+            self.assertEqual(len(f.read().splitlines()), 1)
 
     def test_markers(self):
         def marker(n, inner="python_version >= '3'"):

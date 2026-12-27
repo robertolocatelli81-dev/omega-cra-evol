@@ -23,7 +23,7 @@ jobs:
         os: [ubuntu-latest, windows-latest]   # macOS is the job test-macos below: the same steps
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
         extras: [full, sign, none]
-        include:   # the other processors and the macOS before the latest: the oldest Python published for each and the newest
+        include:   # the other processors: the oldest Python published for each and the newest
           - {os: ubuntu-24.04-arm, python-version: "3.9", extras: full}
           - {os: ubuntu-24.04-arm, python-version: "3.14", extras: full}
           - {os: ubuntu-24.04-arm, python-version: "3.14", extras: none}
@@ -148,6 +148,8 @@ jobs:
           python -W ignore::DeprecationWarning -c "import cra_evidence, omega_cra_evol; assert cra_evidence.EvidenceLocker is omega_cra_evol.EvidenceLocker"
           echo "commands and alias ok"
   test-macos:
+    # the name of the checks stays `test (<os>, <python>, <extras>)`: the protection of the main branch requires them by name
+    name: test (${{ matrix.os }}, ${{ matrix.python-version }}, ${{ matrix.extras }})
     # five at a time: an account runs five macOS jobs at once (docs.github.com/en/actions/reference/limits). Apart from
     # `test`, so that the limit does not hold back the Linux and Windows jobs
     strategy:
