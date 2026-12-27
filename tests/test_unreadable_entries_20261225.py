@@ -3,12 +3,15 @@
 (verifiers/README.md, "The kind of a record"; spec/SBOM_INGEST.md, amendment of 25/12/2026), and a bound on nesting is a number,
 not the stack of the interpreter. The verdicts of the four verifiers on the same ledgers are in verifiers/differential.py."""
 import contextlib
+import importlib.util
 import io
 import json
 import os
 import shutil
+import subprocess
 import sys
 import tempfile
+import threading
 import unittest
 from unittest import mock
 
@@ -180,6 +183,30 @@ class Nesting(unittest.TestCase):
             c = '{"type":"library","name":"x","components":[' + c + "]}"
         raw = ('{"bomFormat":"CycloneDX","specVersion":"1.6","version":1,"components":[' + c + "]}").encode()
         self.assertEqual(deep_call(lambda: sbom.sbom_from_cyclonedx("x", "p", "1", raw=raw).source["components_nested"]), 254)
+
+    @unittest.skipUnless(importlib.util.find_spec("jsonschema"), "needs jsonschema")
+    def test_a_schema_check_does_not_end_the_process(self):
+        """called on a thread with 512 KiB of stack; before 0.17.0 a segmentation fault under Python 3.9 and 3.10"""
+        code = """if True:
+            import threading
+            from omega_cra_evol import sbom
+            c = {"type": "library", "name": "x"}
+            for _ in range(254):
+                c = {"type": "library", "name": "x", "components": [c]}
+            bom = {"bomFormat": "CycloneDX", "specVersion": "1.6", "version": 1, "components": [c]}
+            threading.stack_size(512 << 10)
+            t = threading.Thread(target=lambda: print(sbom.cyclonedx_schema_check(bom)[0]))
+            t.start()
+            t.join()
+            print(threading.stack_size())"""
+        p = subprocess.run([sys.executable, "-B", "-c", code], cwd=os.path.dirname(HERE), capture_output=True, text=True, timeout=300)
+        self.assertEqual((p.returncode, p.stdout.split()), (0, ["conformant", str(512 << 10)]), p.stderr[-2000:])
+
+    def test_on_deep_stack_gives_the_value_or_the_error(self):
+        self.assertEqual(canonical.on_deep_stack(lambda: 7), 7)
+        self.assertIsNot(canonical.on_deep_stack(threading.current_thread), threading.current_thread())
+        with self.assertRaisesRegex(KeyError, "gone"):
+            canonical.on_deep_stack(lambda: {}["gone"])
 
     def test_markers(self):
         def marker(n, inner="python_version >= '3'"):

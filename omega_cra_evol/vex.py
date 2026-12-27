@@ -86,11 +86,10 @@ def _openvex(doc: Dict[str, Any]) -> Dict[str, Any]:
     if v is None:
         return {"schema_check": "not checked: " + why, "statements": len(st)}
     from jsonschema.exceptions import best_match
-    from .canonical import deep_recursion
+    from .canonical import on_deep_stack
     try:
-        with deep_recursion():
-            err = best_match(v.iter_errors(doc))
-            fmt = [e for e in vf.iter_errors(doc) if e.validator == "format"] if (err is None and vf is not None) else []
+        err = on_deep_stack(lambda: best_match(v.iter_errors(doc)))
+        fmt = on_deep_stack(lambda: [e for e in vf.iter_errors(doc) if e.validator == "format"]) if (err is None and vf is not None) else []
     except RecursionError:   # classe-ok: C155 a file is bounded at 512 levels, with a limit of 8000 (3.9 to 3.14: one answer)
         raise _refuse("OpenVEX malformed: nested too deep for the schema check") from None
     if err is not None:

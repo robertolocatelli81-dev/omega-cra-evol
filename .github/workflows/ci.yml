@@ -19,22 +19,14 @@ jobs:
     # macOS arm64 and Windows: setup-python's "3.9" is 3.9.13, the last 3.9 build published for them.
     strategy:
       fail-fast: false
-      # five jobs of this matrix at a time, of any system: an account runs five macOS jobs at once
-      # (docs.github.com/en/actions/reference/limits), and other runs of the account share them
-      max-parallel: 5
       matrix:
-        os: [ubuntu-latest, macos-latest, windows-latest]
+        os: [ubuntu-latest, windows-latest]   # macOS is the job test-macos below: the same steps
         python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
         extras: [full, sign, none]
         include:   # the other processors and the macOS before the latest: the oldest Python published for each and the newest
           - {os: ubuntu-24.04-arm, python-version: "3.9", extras: full}
           - {os: ubuntu-24.04-arm, python-version: "3.14", extras: full}
           - {os: ubuntu-24.04-arm, python-version: "3.14", extras: none}
-          - {os: macos-15, python-version: "3.9", extras: full}
-          - {os: macos-15, python-version: "3.14", extras: none}
-          - {os: macos-15-intel, python-version: "3.9", extras: full}
-          - {os: macos-26-intel, python-version: "3.14", extras: full}
-          - {os: macos-26-intel, python-version: "3.14", extras: none}
           - {os: windows-11-arm, python-version: "3.11", extras: full}
           - {os: windows-11-arm, python-version: "3.14", extras: full}
           - {os: windows-11-arm, python-version: "3.14", extras: none}
@@ -43,7 +35,7 @@ jobs:
     defaults:
       run:
         shell: bash
-    steps:
+    steps: &test-steps
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7
       - uses: actions/setup-python@6d4fd22b20465ccc0f7354476588e8df7c9ca0e0 # v7
         with:
@@ -155,6 +147,28 @@ jobs:
           if python -W error::DeprecationWarning -c "import cra_evidence" 2>/dev/null; then echo "positive control: import cra_evidence must warn"; exit 1; fi
           python -W ignore::DeprecationWarning -c "import cra_evidence, omega_cra_evol; assert cra_evidence.EvidenceLocker is omega_cra_evol.EvidenceLocker"
           echo "commands and alias ok"
+  test-macos:
+    # five at a time: an account runs five macOS jobs at once (docs.github.com/en/actions/reference/limits). Apart from
+    # `test`, so that the limit does not hold back the Linux and Windows jobs
+    strategy:
+      fail-fast: false
+      max-parallel: 5
+      matrix:
+        os: [macos-latest]
+        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
+        extras: [full, sign, none]
+        include:   # the other processor and the macOS before the latest: the oldest Python published for each and the newest
+          - {os: macos-15, python-version: "3.9", extras: full}
+          - {os: macos-15, python-version: "3.14", extras: none}
+          - {os: macos-15-intel, python-version: "3.9", extras: full}
+          - {os: macos-26-intel, python-version: "3.14", extras: full}
+          - {os: macos-26-intel, python-version: "3.14", extras: none}
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 120
+    defaults:
+      run:
+        shell: bash
+    steps: *test-steps
   static:
     runs-on: ubuntu-latest
     steps:
@@ -180,7 +194,7 @@ jobs:
           echo "551f6fc83ea457d62a0d98237cbad105af8d557003051f41f3e7ca7b3f2470eb  gl.tgz" | sha256sum -c -
           tar xzf gl.tgz gitleaks && ./gitleaks git . --redact --exit-code 1
   verifiers:
-    needs: test   # its macOS jobs come after those of `test`: five at a time
+    needs: test-macos   # its macOS jobs come after those of `test-macos`: five at a time
     if: ${{ !cancelled() }}
     # the four verifiers on the three systems, on both processors: Go, Rust and Node toolchains exist for each; the official
     # CycloneDX CLI publishes a binary for each (sha256 from the release's asset digests; the Linux one also measured on 15/11/2026)
@@ -302,7 +316,7 @@ jobs:
           echo "pyspdxtools: fixtures clean, positive control reported"
 
   interop-newest-cryptovalid:
-    needs: test   # its macOS jobs come after those of `test`: five at a time
+    needs: test-macos   # its macOS jobs come after those of `test-macos`: five at a time
     if: ${{ !cancelled() }}
     # The "full" test job installs one cryptovalid-opencore wheel, pinned by URL and sha256 (SOURCES.json names it, and
     # sources-drift says when a newer one is out); this job measures the same ledger against the NEWEST cryptovalid-opencore on the

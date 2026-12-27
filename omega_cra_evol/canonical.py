@@ -23,7 +23,8 @@ __all__ = [
 
 import hashlib
 import json
-from typing import Any
+import threading
+from typing import Any, Callable, List
 
 
 def floatfree(obj: Any) -> Any:
@@ -92,6 +93,33 @@ class deep_recursion:
     def __exit__(self, *a: object) -> None:   # None: never suppresses the exception (as False did)
         import sys
         sys.setrecursionlimit(self.old)
+
+
+_STACK_LOCK = threading.Lock()
+
+
+def on_deep_stack(fn: Callable[[], Any]) -> Any:
+    """fn() with the limit of deep_recursion, on a thread with 16 MiB of stack. The schema check of a document of 512 levels
+    takes 1.2 MB under Python 3.10 (0.9 MB under 3.9): on what a caller has left, the process could end with no answer."""
+    out: List[Any] = []
+
+    def run() -> None:
+        try:
+            out[:] = (fn(), None)
+        except BaseException as e:   # raised below, in the caller's thread
+            out[:] = (None, e)
+    with deep_recursion():
+        with _STACK_LOCK:            # the size is one per process
+            old = threading.stack_size(16 << 20)
+            try:
+                t = threading.Thread(target=run)
+                t.start()
+            finally:
+                threading.stack_size(old)
+        t.join()
+    if out[1] is not None:
+        raise out[1]
+    return out[0]
 
 
 def nesting_depth(text: str) -> int:

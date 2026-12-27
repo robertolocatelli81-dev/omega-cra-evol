@@ -976,10 +976,9 @@ def cyclonedx_schema_check(d: Any) -> Tuple[str, str]:
     if v is None:
         return "not_checked", "not checked: " + why
     from jsonschema.exceptions import best_match
-    from .canonical import deep_recursion
-    try:
-        with deep_recursion():             # a document the parser accepts (nesting <= 512) must be checkable too
-            err = best_match(v.iter_errors(d))
+    from .canonical import on_deep_stack
+    try:                                   # a document the parser accepts (nesting <= 512) must be checkable too
+        err = on_deep_stack(lambda: best_match(v.iter_errors(d)))
     except RecursionError:   # classe-ok: C155 at most 512 levels here; the deepest conformant BOM needs a limit of 2000, 8000 is set (3.9 to 3.14)
         raise ValueError("CycloneDX malformed: nested too deep for the schema check") from None
     if err is None:
@@ -1044,10 +1043,9 @@ def spdx_schema_check(d: Any) -> Tuple[str, str]:
     if v is None:
         return "not_checked", "not checked: " + why
     from jsonschema.exceptions import best_match
-    from .canonical import deep_recursion
-    try:
-        with deep_recursion():             # a document the parser accepts (nesting <= 512) must be checkable too
-            err = best_match(v.iter_errors(d))
+    from .canonical import on_deep_stack
+    try:                                   # a document the parser accepts (nesting <= 512) must be checkable too
+        err = on_deep_stack(lambda: best_match(v.iter_errors(d)))
     except RecursionError:   # classe-ok: C155 at most 512 levels here, with a limit of 8000 (3.9 to 3.14: one answer)
         raise ValueError("SPDX malformed: nested too deep for the schema check") from None
     if err is None:

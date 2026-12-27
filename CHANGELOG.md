@@ -17,6 +17,11 @@
 - **At most 100 signatures in an art14 envelope**, `envelope_malformed` past them (spec/art14-filing/v0.1 §5): the number was not bounded.
 - **The temporary folder of the TSA check** is of its owner alone on Windows too: before Python 3.13 the one of `tempfile` takes there
   the access list of the folder above.
+- **A schema check that ended the process.** The JSON Schema check of a CycloneDX, SPDX or OpenVEX document ran on the stack its caller had
+  left. A CycloneDX document of 254 levels of components, which the parser admits, takes 1.2 MB of stack under Python 3.10 (0.9 MB
+  under 3.9; measured on 2026-12-27, on 0.16.0 too): from the `cra` command, within the 2 MB of Windows; from a program that calls the
+  library 800 calls deep, or on a thread with a small stack, the process ended with no answer. The check now runs on a thread with
+  16 MiB of its own.
 - **An unknown option of the JavaScript `verifyPack`** throws a `TypeError` that names it (verifiers/README.md). Until 0.16.0 it was passed
   over: `requireSource: true` on a pack without its sources answered `ok: true`. The command line already refused an unknown flag, and
   in Python an unknown argument is a `TypeError`; the Go and Rust functions take their arguments by position.
