@@ -19,7 +19,7 @@
       "id": "cryptovalid-opencore",
       "kind": "github-release",
       "ref": "robertolocatelli81-dev/cryptovalid-opencore",
-      "pinned": "v0.32.0",
+      "pinned": "v0.34.0",
       "why": "the cryptovalid wheel the CI installs (.github/workflows)"
     },
     {
@@ -41,7 +41,7 @@
       "kind": "pypi",
       "ref": "packaging",
       "pinned": "26.4",
-      "why": "the second implementation of tests/test_marker_fallback_20261118.py in the CI (.github/workflows/ci.yml, job test, extras full)"
+      "why": "the second implementation of tests/test_marker_fallback_20261118.py in the CI (.github/workflows/ci.yml, job test, extras full; on Python 3.9 the job installs 26.3, the last one for it)"
     },
     {
       "id": "d-krausz-verification-state",

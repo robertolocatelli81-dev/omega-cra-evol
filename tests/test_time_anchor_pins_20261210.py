@@ -178,7 +178,7 @@ class PinsAndDigests(unittest.TestCase):
                     ran = []
 
                     def run(argv, *a, **k):
-                        if only not in (None, argv[1]):
+                        if only not in (None, argv[1]) or argv[0].endswith("whoami.exe"):   # Windows: private_tmpdir's
                             return real(argv, *a, **k)
                         ran.append(argv)
                         return subprocess.CompletedProcess(argv, code, stdout=b"", stderr=err)
@@ -186,6 +186,7 @@ class PinsAndDigests(unittest.TestCase):
                         try:
                             self.assertIs(fn(lte.records[0]), True)
                             self.assertEqual(ran, [])                                  # this form of `sid` does not use the command
+                            self.assertNotIn(only, (None, "cms"))                       # `cms` runs for every form: replaced, no verdict
                         except TA.TimeAnchorNotRun:
                             self.assertTrue(ran)
         if os.name != "nt":
