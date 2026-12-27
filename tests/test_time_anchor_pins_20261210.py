@@ -178,7 +178,7 @@ class PinsAndDigests(unittest.TestCase):
                     ran = []
 
                     def run(argv, *a, **k):
-                        if only not in (None, argv[1]):
+                        if only not in (None, argv[1]) or argv[0].endswith("whoami.exe"):   # Windows: private_tmpdir's
                             return real(argv, *a, **k)
                         ran.append(argv)
                         return subprocess.CompletedProcess(argv, code, stdout=b"", stderr=err)

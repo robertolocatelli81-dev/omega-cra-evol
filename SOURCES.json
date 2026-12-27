@@ -19,7 +19,7 @@
       "id": "cryptovalid-opencore",
       "kind": "github-release",
       "ref": "robertolocatelli81-dev/cryptovalid-opencore",
-      "pinned": "v0.32.0",
+      "pinned": "v0.34.0",
       "why": "the cryptovalid wheel the CI installs (.github/workflows)"
     },
     {
