@@ -1,7 +1,7 @@
 # The omega-cra-evol container image (ghcr.io/robertolocatelli81-dev/omega-cra-evol:<version>), built by
 # .github/workflows/container.yml from the wheel of a GitHub Release, checked there against the release's SHA256SUMS.
 # Base image pinned by digest (python:3.12-slim, multi-arch index, read on 13/11/2026); the [sign] and [schema] extras pinned by hash.
-FROM docker.io/library/python:3.12-slim@sha256:5e2bdb1b0d542d5039cffb8181c65930093949194a65c365dfb1b0fe13a4fa5b
+FROM docker.io/library/python:3.15-slim@sha256:0f67aa500f18586fe4e9bb124c4431661e28e5254fddab76027fc8b8fc751b8a
 
 ARG CRA_VERSION
 COPY dist/omega_cra_evol-${CRA_VERSION}-py3-none-any.whl /tmp/dist/
