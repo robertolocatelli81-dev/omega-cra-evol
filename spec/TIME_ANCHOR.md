@@ -350,3 +350,11 @@ until 0.16.0 is refused (`not_issued_by_pinned_tsa`) when its path needs a key t
 and SHA-224, unless a renewal made before proves the record existed. In the other direction, a valid token that carries
 a second certificate of an intermediate is attested in either order (§5 step 8). No reason is added to the closed list;
 the format and the anchor name `cra-lta-time-anchor/1` do not change.
+
+## 12. Amendment of 29/12/2026 (0.18.0)
+
+`token_b64` has one spelling: standard alphabet, padding, and zero in the unused bits of the last character (RFC 4648 §3.5, which leaves a decoder free to refuse the rest).
+Up to 0.17.0 `cra seal --token-b64` took a token with other unused bits and recorded it so. **Writing:** refused, nothing is recorded.
+**Reading:** a seal already written so keeps its verdict (SUPPORT.md: evidence already written keeps verifying), and the result of
+`verify` lists it in `token_b64_not_canonical`: the bytes of the token are the same, and the text is under the seal's own signature and under `token_sha3`, so a token respelled *after* the
+seal was refused before and is refused now.

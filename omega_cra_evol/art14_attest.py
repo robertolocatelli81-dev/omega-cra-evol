@@ -124,7 +124,8 @@ def _strict_json(raw: bytes, what: str) -> Any:
 
 
 def b64decode(s: Any) -> bytes:
-    """standard or URL-safe alphabet (DSSE protocol.md), padding optional; mixed alphabets and anything else refused"""
+    """standard or URL-safe alphabet (DSSE protocol.md), padding optional (v0.3 and a bundle ask for it:
+    verify_envelope); mixed alphabets, unused bits that are not zero (RFC 4648 §3.5) and anything else refused"""
     if type(s) is not str:
         raise ValueError("not a string")
     if _B64_STD.fullmatch(s):
@@ -138,10 +139,10 @@ def b64decode(s: Any) -> bytes:
         raise ValueError("bad base64 padding")
     if len(body) % 4 == 1:
         raise ValueError("bad base64 length")
-    try:
-        return base64.b64decode(body + "=" * (-len(body) % 4), validate=True)
-    except ValueError as e:
-        raise ValueError(f"not base64: {e}") from None
+    raw = base64.b64decode(body + "=" * (-len(body) % 4))
+    if base64.b64encode(raw).decode("ascii").rstrip("=") != body:
+        raise ValueError("the unused bits of the last base64 character are not zero (RFC 4648 §3.5)")
+    return raw
 
 
 def reference_ok(s: Any) -> bool:
@@ -784,6 +785,13 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
         reasons.extend(errs)
         out["statement"] = "refused"
         return out
+    if "bundle" in out or VERSIONS[st["predicateType"]] not in ("v0.1", "v0.2"):      # v0.3 §3
+        bare = [w for w, s in [("payload", env["payload"])] + [(f"signatures[{i}].sig", s["sig"]) for i, s in enumerate(env["signatures"])
+                                                             if isinstance(s, dict) and type(s.get("sig")) is str] if len(s) % 4]
+        if bare:
+            _r(reasons, "base64", f"{bare}: base64 without its padding (read only in a bare envelope of v0.1 or v0.2)")
+            out["statement"] = "refused"
+            return out
     out["statement"] = "accepted"
     pr = st["predicate"]
     dg = st["subject"][0]["digest"]

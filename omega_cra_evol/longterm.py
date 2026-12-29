@@ -71,6 +71,16 @@ def _odd_values(rec: Dict[str, Any]) -> List[str]:
     return sorted(k for k, ok in fine.items() if not ok)
 
 
+def _token_respelled(rec: Dict[str, Any]) -> bool:
+    """spec/TIME_ANCHOR.md §12: a token `seal` took up to 0.17.0 in a base64 whose unused bits are not zero. Its bytes are those
+    of the token and the seal keeps verifying; the result lists the record"""
+    try:
+        raw = base64.b64decode(rec["token_b64"].encode("ascii"), validate=True)
+    except (KeyError, AttributeError, ValueError):
+        return False
+    return base64.b64encode(raw).decode("ascii") != rec["token_b64"]
+
+
 def _exact_gen_time(rec: Any) -> Optional[Fraction]:
     """spec/TIME_ANCHOR.md §3 (0.13.0): the exact value of the genTime of an anchored rfc3161 record whose `t` is the
     rendering of that genTime (a Fraction: no float), else None (the record is ordered by float(t), as before). Two
@@ -264,7 +274,7 @@ class LongTermEvidence:
         0.9.0-0.11.1, is refused. Nothing here verifies the token's signature or TSA: that is the `timestamp_trust_fn`
         of `verify` (omega_cra_evol.time_anchor.make_timestamp_trust_fn, with the TSA certificates the verifier
         pins)."""
-        from .rfc3161_token import OID_SHA256, OID_SHA3_256, TokenRefused, check_token, gen_time_seconds, rfc3161_tstinfo
+        from .rfc3161_token import OID_SHA256, OID_SHA3_256, TokenRefused, check_token, decode_token, gen_time_seconds, rfc3161_tstinfo
         # spec/SEAL_ALGORITHMS.md §6: nothing is signed that `verify` would refuse as a value `seal` never writes
         if stronger_digest is not None and not isinstance(stronger_digest, str):
             raise ValueError("stronger_digest: a string, or None")
@@ -273,13 +283,9 @@ class LongTermEvidence:
         rehash = stronger_digest or ""
         anchor = None
         if ts_source == "rfc3161":
-            import binascii
             if not isinstance(token_b64, str) or not token_b64:
                 raise TokenRefused("ts_source 'rfc3161' needs the timestamp token (token_b64)")
-            try:
-                raw = base64.b64decode(token_b64.encode("ascii"), validate=True)
-            except (binascii.Error, ValueError, UnicodeEncodeError):
-                raise TokenRefused("token_b64 is not standard base64") from None
+            raw = decode_token(token_b64)
             try:
                 alg_oid, hashed, gen = rfc3161_tstinfo(raw)
             except TokenRefused as e:
@@ -349,6 +355,7 @@ class LongTermEvidence:
             if odd:
                 reasons.append(f"record {i}: value not of the closed record: {odd!r}")
         legacy = [i for i, rec in enumerate(self.records) if _legacy_ts_source(rec)]
+        respelled = [i for i, rec in enumerate(self.records) if _token_respelled(rec)]
         unchecked: List[int] = []
         for i, rec in enumerate(self.records):
             if rec["alg"] not in REGISTRY:
@@ -395,6 +402,7 @@ class LongTermEvidence:
         return {"ok": not reasons, "reasons": reasons, "chain_len": len(self.records),
                 **({"signatures_not_checked": unchecked} if unchecked else {}),
                 **({"legacy_ts_source": legacy} if legacy else {}),
+                **({"token_b64_not_canonical": respelled} if respelled else {}),
                 "algorithms": [r["alg"] for r in self.records], "temporal_trust": temporal,
                 "policy_note": ("every algorithm has an expiry in the policy" if not unpoliced else
                                 f"no expiry in the policy for {unpoliced}: their trust is NOT bounded in time")}

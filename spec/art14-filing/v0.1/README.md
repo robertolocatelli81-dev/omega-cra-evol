@@ -35,7 +35,9 @@ open-source software (the subject of the Eclipse ORC "cra-attestations" work) ar
 - **Envelope:** DSSE, `payloadType` `application/vnd.in-toto+json`, signatures over
   `PAE(UTF8(payloadType), payload)` as in DSSE `protocol.md`. Ed25519 (RFC 8032), 64-byte signature; the `keyid` of a
   signature is the signer id of the trust store (§5). Producers write standard base64 with padding; verifiers accept
-  the standard and the URL-safe alphabet (DSSE `protocol.md`).
+  the standard and the URL-safe alphabet (DSSE `protocol.md`), not mixed in one value. The unused bits of the last character
+  are zero (RFC 4648 §3.5), else `base64` (29/12/2026, omega-cra-evol 0.18.0): one value had several spellings. A value without its padding, which RFC 4648
+  §3.2 does not allow and DSSE does not mention, is still read here and in v0.2, where a published vector has it (`valid_url_safe_base64_unpadded`); v0.3 and a Sigstore bundle refuse it.
 - **Statement:** in-toto Statement v1, `_type` `https://in-toto.io/Statement/v1`, `predicateType` the TypeURI above.
 - **Subject:** exactly one element: `name` `srp-notice:<stream>:<stage>`, `digest`
   `{"sha256": <64 lowercase hex>, "sha3_256": <64 lowercase hex>}` of the exact bytes of the notice file (a `cra-srp/2`
@@ -208,3 +210,5 @@ the expected refusal reason. Every verifier of this format MUST give the expecte
   `small_order_trusted_key` keeps its codes (`weak_key`, `not_trusted`).
 - 25/12/2026 (omega-cra-evol 0.17.0): §5, at most 100 signatures in an envelope; an Ed25519 key of mixed order and an R of
   small order are refused (changes verdicts: such an envelope was trusted by 0.16.0). The vectors do not change.
+- 29/12/2026 (omega-cra-evol 0.18.0): §2, a base64 value whose unused bits are not zero is refused (`base64`). Changes verdicts: such an
+  envelope, which no producer of this project writes, was trusted by 0.17.0. The bytes signed were the same: no signature could be forged with it. The vectors do not change.

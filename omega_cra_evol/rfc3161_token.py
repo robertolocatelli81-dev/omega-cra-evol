@@ -218,10 +218,7 @@ def check_token(ts_source: str, token_b64: str, evidence_digest: str) -> None:
         return
     if not isinstance(token_b64, str) or not token_b64:
         raise TokenRefused(f"ts_source {ts_source!r} needs the timestamp token (token_b64)")
-    try:
-        raw = base64.b64decode(token_b64.encode("ascii"), validate=True)
-    except (binascii.Error, ValueError, UnicodeEncodeError):
-        raise TokenRefused("token_b64 is not standard base64") from None
+    raw = decode_token(token_b64)
     if ts_source == "ots":
         if not raw.startswith(OTS_MAGIC):
             raise TokenRefused("the token does not start with the OpenTimestamps file header")

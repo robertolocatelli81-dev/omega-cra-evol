@@ -228,3 +228,4 @@ are real public records, chosen for their form, and say nothing about the synthe
 - 18/11/2026 (omega-cra-evol 0.13.0): the two verifier and producer rules of v0.1 of that day apply to v0.2 too (the
   trust store checked whole, v0.1 §5; the notice file read once, v0.1 §4.2 and §6 here). Statement format, rules 1–5
   and reason codes unchanged.
+- 29/12/2026 (omega-cra-evol 0.18.0): the base64 rule of v0.1 §2 of that day (unused bits zero) applies to v0.2 too.

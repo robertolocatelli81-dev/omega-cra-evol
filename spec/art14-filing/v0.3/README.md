@@ -56,6 +56,9 @@ The v0.2 predicate with one more mandatory key, `submission`, and one optional, 
 | `rfc3161`: standard base64 with padding, at most 65536 characters, of a TimeStampResp or TimeStampToken whose imprint is SHA-256 over the file, i.e. equals `sha256` | `evidence_token` |
 | the token's genTime is not more than 5 minutes before `submittedAt`, nor after `attestedAt` | `evidence_time` |
 
+The envelope: `payload` and `sig` are in either alphabet of DSSE, **with their padding** (RFC 4648 §3.2) and with zero unused bits (§3.5), else `base64`: one
+alphabet, one spelling. (v0.1 and v0.2 keep reading a value without padding.)
+
 ## 3. Checks against the ledger and the files
 
 **Rule 6** (with `--ledger`): the entry at `entryIndex` has self hash `entryHash`, is a `submitted` record that passes spec/SRP_SUBMISSION.md

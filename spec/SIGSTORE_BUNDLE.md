@@ -48,6 +48,8 @@ cosign verify-blob-attestation --key pub.pem --bundle notice.sigstore.json --ins
 
 The format says that clients must also be able to read the media types of its versions 0.1 and 0.2. This reader does not: those ask for the proof or the promise of a public log, which is not evaluated here.
 
+`payload` and `sig` carry their padding whatever the version of the predicate, else `base64`.
+
 Then everything is as for a bare envelope. `tlogEntries` and `timestampVerificationData`, when present and not empty, are **not evaluated** and the receipt says so
 (`bundle.not_evaluated`): the verdict is about the signature of a trusted key, and nothing is said of a log or of a time. The hint chooses no key: it is shown.
 
