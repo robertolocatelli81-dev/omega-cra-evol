@@ -150,21 +150,17 @@ jobs:
   test-macos:
     # the name of the checks stays `test (<os>, <python>, <extras>)`: the protection of the main branch requires them by name
     name: test (${{ matrix.os }}, ${{ matrix.python-version }}, ${{ matrix.extras }})
-    # five at a time: an account runs five macOS jobs at once (docs.github.com/en/actions/reference/limits). Apart from
-    # `test`, so that the limit does not hold back the Linux and Windows jobs
+    # the oldest and the newest Python, each set of extras at least once; the author runs the versions between on a Mac before a
+    # release. Five cells: an account runs five macOS jobs at once (docs.github.com/en/actions/reference/limits)
     strategy:
       fail-fast: false
-      max-parallel: 5
       matrix:
-        os: [macos-latest]
-        python-version: ["3.9", "3.10", "3.11", "3.12", "3.13", "3.14"]
-        extras: [full, sign, none]
-        include:   # the other processor and the macOS before the latest: the oldest Python published for each and the newest
-          - {os: macos-15, python-version: "3.9", extras: full}
-          - {os: macos-15, python-version: "3.14", extras: none}
+        include:   # Intel, on the macOS before the latest and on the latest, after the latest on Arm
+          - {os: macos-latest, python-version: "3.9", extras: sign}
+          - {os: macos-latest, python-version: "3.14", extras: full}
+          - {os: macos-latest, python-version: "3.14", extras: none}
           - {os: macos-15-intel, python-version: "3.9", extras: full}
           - {os: macos-26-intel, python-version: "3.14", extras: full}
-          - {os: macos-26-intel, python-version: "3.14", extras: none}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     defaults:

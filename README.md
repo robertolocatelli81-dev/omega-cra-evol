@@ -144,9 +144,10 @@ cra verify-attestation ew.sigstore.json --trust-store trust.json --drop "$DROP" 
   in JavaScript (Node, no dependencies), Go (standard library) and Rust; `verifiers/differential.py` builds intact and
   tampered packs and requires the same verdict and the same failing layers from all of them. The ledger also follows
   the profile of cryptovalid's verifiers (same author).
-- **CI** ([`.github/workflows/ci.yml`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/.github/workflows/ci.yml)): the whole suite on Linux, macOS and Windows
+- **CI** ([`.github/workflows/ci.yml`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/.github/workflows/ci.yml)): the whole suite on Linux and Windows
   with Python 3.9 to 3.14, each with the signing and schema extras, with cryptography only and with no optional
-  dependency; the differential oracle across Python, JS, Go and Rust on the three systems; the
+  dependency, and on macOS with 3.9 and 3.14, each of these sets at least once (the author runs the versions between on
+  a Mac before a release); the differential oracle across Python, JS, Go and Rust on the three systems; the
   official CycloneDX CLI and SPDX tools on the SBOM fixtures; gitleaks on the whole history. Weekly workflows
   re-read ENISA's SRP glossary page and fail on any difference from the vendored snapshot, and ask the EU Publications Office for new acts
   that amend, correct or propose to amend the Regulation.

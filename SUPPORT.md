@@ -28,7 +28,8 @@ confidential, so that the answer serves the next person.
   only a call of the Python API of 0.1.0 to 0.8.0 against its type could write, is refused).
 - **Python**: versions 3.9 to 3.14 are tested in CI on every push and pull request. `requires-python` is `>=3.9`;
   other versions are expected to work and are not claimed until CI runs them.
-- **Platforms**: CI runs the whole suite on Linux, macOS and Windows (GitHub-hosted runners).
+- **Platforms**: CI runs the whole suite on Linux, macOS and Windows (GitHub-hosted runners); on macOS with Python 3.9 and 3.14,
+  the versions between on the author's Mac before a release.
 - **The deprecated import name `cra_evidence`** works and warns until a release on or after 2027-03-31.
 
 ## What to expect

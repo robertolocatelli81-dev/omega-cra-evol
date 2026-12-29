@@ -37,6 +37,8 @@
   `.art14_attest`, `decode_token` in `.rfc3161_token`, `check_file_token` in `.time_anchor`; `build_statement` takes `submission` and `evidence`,
   `verify_envelope` `evidence_paths` and `tsa_certs`. Nothing removed.
 - **Version.** 0.18.0 because verdicts change and commands are added; in `pyproject.toml`, `omega_cra_evol/__init__.py`, `action.yml`, the README and `CITATION.cff`.
+- **CI.** On macOS the suite runs with Python 3.9 and 3.14, each set of extras at least once, no longer with the versions between them nor on macOS 15 on
+  Arm; the author runs those versions on a Mac before a release. Linux and Windows are unchanged.
 
 ## 0.17.0 — 2026-12-27 — security: the keys of a TSA's path, and Ed25519 keys and R of a wrong order
 
