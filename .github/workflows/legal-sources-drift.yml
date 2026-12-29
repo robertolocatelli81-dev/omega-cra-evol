@@ -1,0 +1,21 @@
+name: legal-sources-drift
+# Weekly: has an act amended, corrected, implemented or proposed to amend Regulation (EU) 2024/2847, or have ENISA's SRP
+# version, FAQ or manual, or the Commission's FAQ on conformity assessment, moved since spec/LEGAL_BASIS.md was written?
+# Exit 1 (the job goes red) names what moved, 2 a source not read. It changes nothing. Read-only, no secrets.
+# The CEN-CENELEC database of standards is not here: its robots.txt forbids automated readers; a person reads it.
+on:
+  schedule:
+    - cron: "29 6 * * 1"     # Mondays 06:29 UTC, after srp-glossary-drift
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  drift:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - name: Compare the live sources with the recorded ones
+        run: python3 scripts/legal_sources.py check

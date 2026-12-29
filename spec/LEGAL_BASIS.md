@@ -1,4 +1,4 @@
-# Legal basis — as read from primary sources on 15/09/2026, re-checked on 20/09/2026, 29/09/2026, 19/10/2026, 12/11/2026, 17/11/2026 and 18/11/2026
+# Legal basis — as read from primary sources on 15/09/2026, re-checked on 20/09/2026, 29/09/2026, 19/10/2026, 12/11/2026, 17/11/2026, 18/11/2026, 30/11/2026, 23/12/2026 and 29/12/2026
 
 Regulation (EU) 2024/2847 (Cyber Resilience Act). Sources consulted on 15/09/2026:
 - European Commission, "Cyber Resilience Act — Reporting obligations": https://digital-strategy.ec.europa.eu/en/policies/cra-reporting
@@ -294,3 +294,39 @@ The weekly drift check went red (run 50830303490).
   14(7) third subparagraph, point (c), the titles of Art. 21 and 22. They correct the wording of those language
   versions; the English text quoted here is not touched.
 - Not re-read on 23/12/2026: the English text of the Regulation and the Commission acts (last read 17-18/11/2026).
+
+Re-check of 29/12/2026 (what changed: nothing in the obligations; two Commission proposals read; the counters and statuses of
+the portal read for `spec/SRP_SUBMISSION.md`). From today `scripts/legal_sources.py check`, weekly in
+`.github/workflows/legal-sources-drift.yml`, asks for what moves in the acts and pages named here.
+- Regulation (EU) 2024/2847, English text re-read (OJ L, 2024/2847, sha256
+  fe0cca4a0caec50e7cf5a91432b94a19b211f86be8584fdba56372bdcea571ed; consolidated version `02024R2847-20241120`, sha256
+  55e0efc4c6451553c7d440d45691bf49fbd2ea57406c88fb631ec84a88e4b8c3). Art. 14 as in the code: 24 and 72 hours from awareness;
+  final report 14 days after a corrective or mitigating measure is available (vulnerability), one month after the incident notification
+  (severe incident); Art. 14(6) sets no deadline for an intermediate report; no article extends a deadline when the platform is down.
+- CELLAR (12:00-13:00 UTC), as on 23/12/2026: amended only by Regulation (EU) 2025/327 (`32025R0327`, read, sha256
+  bf331ac48264118fb0461f793123a2726da88195a11d4bccb2075fd6326909da: Art. 13(4) and 32, nothing in Art. 14); corrigenda R(01) to R(08); one proposal recorded as
+  proposing to amend it, `52026PC0590`. `52026PC1184` cites it.
+- **COM(2026) 590** of 9.9.2026, 2026/0265(COD), "Public Procurement Act", a proposal, not law (sha256 of the act
+  3640682c70482aa62f74f5be9d761bed173ea02ea011fc93ffdc3378feb70432): among its amending provisions, point (11): "Article 5 of Regulation
+  (EU) 2024/2847 is deleted. References to Article 5 of Regulation (EU) 2024/2847 shall be construed as references to Article 68 of this
+  Regulation". Its Art. 68(1) is about cybersecurity requirements in public procurement. To apply two years after its entry into force. Nothing on Art. 14.
+- **COM(2026) 1184** of 10.12.2026, 2026/0390(COD), "establishing rules for product compliance, accreditation, and market surveillance", a proposal, not law (sha256 d26429c87cd98de6785d2e84ae371d9d0dbb178251047bf9b18b6e6e0971cb06). It does not amend this
+  Regulation; its explanatory memorandum says the Cyber Resilience Act "might be the object of a later revision". Its Art. 121 lists the
+  Single Reporting Platform of Art. 16 among the systems its data hub works with (point (h)); its Art. 109(9): "This Article shall not apply to the
+  enforcement of the application of the requirements laid down in Regulation (EU) 2024/2847". To apply four years after its entry into force, with exceptions.
+- ENISA SRP page: "upgraded to version 1.6" on 15 December 2026, as on 23/12/2026. FAQ: "Updated: 17 November 2026" (page as fetched, sha256
+  7e9d6228b290bcd6a9989d61122e03ae9f230c22fe79d732fc57e02210ecd645). Question 18: with the wrong CSIRT "the notification may be invalidated and
+  will need to be resubmitted to the correct CDaC". Question 25: when the platform is unavailable, "wait until it becomes available again and then
+  submit"; it names no extension. Question 26: the 72-hour counter shows a "due date/time 48hrs after submission of the 24-hour Early
+  Warning", which ENISA says it will change; for a severe incident the final report counter shows one month after the notification; for a vulnerability "no counter is currently implemented".
+- ENISA, guidance page on submitting and updating a notification ("Last updated: 12 September 2026"): "An email and an alert will also be sent to
+  you and all other ARs of the selected manufacturer, confirming submission of the notification". So the portal does send a confirmation by
+  e-mail: it is what `cra attest --evidence email` is for. It is not a signed receipt, and nothing here treats it as one.
+- AR User Manual: "Last updated: 15 December 2026 - version 1.6", the file read on 23/12/2026 (same sha256).
+- European Commission, "Frequently Asked Questions (FAQs) on the conformity assessment regime under the Cyber Resilience Act" (its page: "Last update
+  11 December 2026", sha256 of the page as fetched 1d9a0318c337dff681b70bc65a4b3c5244e96dcb2dff78678a8c53defe934159): it supports the
+  "understanding of the conformity assessment framework" and is to be updated "regularly". **The document itself is not read here:** it lies under a
+  path the robots.txt of ec.europa.eu forbids to automated readers; a person has to open it. This tool does no conformity assessment.
+- Harmonised standards (CEN-CENELEC, ETSI): not re-read. The robots.txt of the CEN-CENELEC site forbids every automated reader, so no check of this
+  project asks it: by hand only.
+- Not re-read on 29/12/2026: the glossary (its own weekly check), the Commission guidance and the delegated and implementing acts (last read 17-18/11/2026).

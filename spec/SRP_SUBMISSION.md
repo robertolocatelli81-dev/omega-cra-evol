@@ -12,7 +12,7 @@ proves, as every record of the ledger, that it existed at its place in the chain
 
 | what | source | read |
 |---|---|---|
-| the deadlines, the CSIRT, the intermediate report | Regulation (EU) 2024/2847, Art. 14(2), 14(4), 14(6), 14(7), OJ text, sha256 `fe0cca4a0caec50e7cf5a91432b94a19b211f86be8584fdba56372bdcea571ed`; Art. 14 is not changed by Regulation (EU) 2025/327 nor by the corrigenda (spec/LEGAL_BASIS.md) | 29/12/2026 |
+| the deadlines, the CSIRT, the intermediate report | Regulation (EU) 2024/2847, Art. 14(2), 14(4), 14(6), 14(7), OJ text, sha256 `fe0cca4a0caec50e7cf5a91432b94a19b211f86be8584fdba56372bdcea571ed`; the English text of Art. 14 is not changed by Regulation (EU) 2025/327 nor by the corrigenda (R(05) and R(08) correct the Slovak Art. 14(6) and the Slovenian Art. 14(7): spec/LEGAL_BASIS.md) | 29/12/2026 |
 | the counters, a wrong CSIRT, an outage, closing | ENISA, SRP FAQ, "Updated: 17 November 2026", questions 15, 18, 25, 26, 34, sha256 of the page as fetched `7e9d6228b290bcd6a9989d61122e03ae9f230c22fe79d732fc57e02210ecd645` | 29/12/2026 |
 | the Notification ID, the three steps, the statuses | ENISA, SRP Assigned Representative User Manual v1.6 (15/12/2026), sha256 `8723ffd58c3c8dbb5b58e9c496073da3996f92a8d0606ee14ed56d01b75be6ed` | 29/12/2026 |
 
