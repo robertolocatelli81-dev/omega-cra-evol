@@ -13,7 +13,7 @@ import { statSync, lstatSync, realpathSync, openSync, readSync, closeSync, fstat
 import { basename, dirname, join } from "node:path";
 
 const PACK_KIND = "cra_evidence_pack/1", SCOPE_MARK = "NOT a conformity assessment", GENESIS = "0".repeat(64);
-const RECORD_KINDS = new Set(["cra_sbom", "cra_vuln", "cra_srp_notice", "cra_longterm_seal", "cra_pack_anchor"]);
+const RECORD_KINDS = new Set(["cra_sbom", "cra_vuln", "cra_srp_notice", "cra_longterm_seal", "cra_pack_anchor", "cra_srp_submission"]);
 // Closed schema (2026-10-10, CHANGELOG «closed schema: a field nobody defined is never silent»): the same lists as
 // omega_cra_evol/verify_pack.py PACK_KEYS / ENTRY_KEYS and signing.py SIDECAR_KEYS. A key nobody defined is a NAMED FAIL (pack-schema
 // layer, ledger-schema layer, producer-signature detail), never a silent pass — measured 2026-10-11 on this verifier: a sidecar with

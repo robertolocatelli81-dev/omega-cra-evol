@@ -175,7 +175,7 @@ class SilentCommandLine(unittest.TestCase):
 
     def test_no_prefix_of_an_option_on_any_subcommand(self):
         found = subcommands()
-        self.assertEqual(len(found), 19)                              # cra, its 17 subcommands and `import sbomify`
+        self.assertEqual(len(found), 25)                              # cra, its 18 subcommands, `import sbomify` and the 5 of `submission`
         self.assertEqual([k for k, p in found.items() if p.allow_abbrev is not False], [])
         rc, _, err = run(*self.vuln[:-1], "--allow-over")
         self.assertEqual((rc, "unrecognized arguments: --allow-over" in err), (2, True), err)

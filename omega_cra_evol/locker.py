@@ -49,7 +49,7 @@ HONEST_SCOPE_MARK = "NOT a conformity assessment"
 HONEST_SCOPE = ("firm-side evidence locker: proves that these records existed, in this order, unchanged since (hash chain, "
                 "offline-verifiable); it is " + HONEST_SCOPE_MARK + ", NOT CE marking, NOT the official CSIRT/ENISA "
                 "channel (the SRP is a human portal), NOT an objective time anchor unless an RFC 3161 / OTS token is attached")
-RECORD_KINDS = ("cra_sbom", "cra_vuln", "cra_srp_notice", "cra_longterm_seal", "cra_pack_anchor")
+RECORD_KINDS = ("cra_sbom", "cra_vuln", "cra_srp_notice", "cra_longterm_seal", "cra_pack_anchor", "cra_srp_submission")
 SOURCES_SUFFIX = ".sources"     # <ledger>.sources/<sha256>.json — the generators' documents, byte-exact, hash-bound in the records
 
 

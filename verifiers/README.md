@@ -59,7 +59,7 @@ recomputed, verified `anchored` in the four verifiers and in the Python CLI: 12 
 that already failed, without a named reason (no `idx`, no `prev_hash`, no `self_hash`, `idx` true), and the entry without
 `ts` after an earlier broken entry (FAIL before and after, for the earlier break).
 
-`verifiers/differential.py` builds 223 fixtures (206 on 0.16.0, 186 on 2026-10-11, 169 before) with the Python library — intact (unsigned, signed, trusted, with a
+`verifiers/differential.py` builds 225 fixtures (223 on 0.17.0, 206 on 0.16.0, 186 on 2026-10-11, 169 before) with the Python library — intact (unsigned, signed, trusted, with a
 signed tip, ledger elsewhere, an ingested SBOM with its generator document stored) and tampered (pack field, re-hashed
 pack, broken record digest, re-linked chain, sidecar signer/fingerprint rewritten, wrong trust store, truncated /
 unsealed tail under a trusted log key, wrong log key, ledger required but missing, NaN and duplicate-key lines, empty
@@ -75,6 +75,10 @@ is not such a string was passed over: until 0.16.0 a record with `"kind": ["cra_
 (`record_unbound` in the receipt); `cra verify-seal`, `cra check-notice` and the locker, which also look for records by kind,
 refuse such a ledger. A kind that is a string this version does not know is another record's: it is not judged, and
 `ledger-chain` says how many there are and the `idx` of the first.
+
+**The record of a submission (0.18.0, 29/12/2026).** `cra_srp_submission` (spec/SRP_SUBMISSION.md) is a kind the four know: its
+`record_sha3` is recomputed. Its content (closed keys, the deadline of the law beside the counter of the portal) is checked in Python only,
+as that of a notice is.
 
 **`source-documents` layer (0.3.0).** For every `cra_sbom` record whose `source.sha256` is set, the file
 `<ledger>.sources/<sha256>.json` next to the ledger is re-hashed (SHA-256 of the raw bytes — no JSON re-parsing, so a

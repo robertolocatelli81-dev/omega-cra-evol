@@ -489,7 +489,7 @@ def cases(base):
         lk.evidence_pack(os.path.join(d, "p.json")); return {"require_sources": True}
     case("sbom_external_format_without_hash_required", external_without_hash)
     # 0.17.0 (25/12/2026), "The kind of a record": what is looked for by kind, and cannot be read, is not passed over
-    def raw_record(rec, bind=True):
+    def raw_record(rec, bind=True, expect=None):
         def f(d):
             from omega_cra_evol.locker import _bind
             lk, key, pack, pk = build(d)
@@ -504,8 +504,13 @@ def cases(base):
                 json.dump(p, f)
             p = rehash(pack)
             lk.ledger.append(_bind({"kind": "cra_pack_anchor", "anchored_pack_sha3": p["pack_sha3"], "pack_file": anchor["pack_file"]}))
-            return {}
+            return {} if expect is None else {"expect": expect}
         return f
+    # 0.18.0: the kind cra_srp_submission (spec/SRP_SUBMISSION.md) is bound by the four: intact, and with a false record_sha3
+    sub_rec = {"kind": "cra_srp_submission", "schema": "cra-srp-submission/1", "product_id": "prodotto-ü", "product_version": "1",
+               "event": "csirt_status", "notification_id": "N-1", "status": "valid", "seen_utc": AW}
+    case("submission_record_intact", raw_record(sub_rec, expect={"fails": []}))
+    case("submission_record_sha3_false", raw_record(sub_rec, bind=False, expect={"ok": False, "fails": ["ledger-chain"]}))
     for tag, kind in (("missing", {}), ("null", {"kind": None}), ("list", {"kind": ["cra_sbom"]}), ("int", {"kind": 5}), ("empty", {"kind": ""}),
                       ("unknown", {"kind": "cra_sbon"})):
         case(f"record_kind_{tag}", raw_record({**kind, "product_id": "p"}, bind=False))

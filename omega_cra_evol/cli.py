@@ -36,6 +36,8 @@ from .vex import ATTACHMENT_FORMATS, check_file
 from .sbom import resolved_components, sbom_from_cyclonedx, sbom_from_installed, sbom_from_spdx
 from .signing import keygen, load_key, sign_pack
 from .notice_check import check_notice, load_json_object   # a duplicate key in --fields/--previous is refused, never last-wins
+from . import srp_submission
+from .srp_submission import CSIRT_BASES, CSIRT_STATUSES
 from .srp_notice import CURRENT_GLOSSARY, GLOSSARIES, DryRunDrop, SRPNotice, schema, template
 from .verify_pack import verify_pack
 from .vuln import STATUSES, VulnerabilityRecord
@@ -60,7 +62,8 @@ _RUN = re.compile(r"[A-Za-z0-9+/=_.~:\\-]{40,}")
 _AWS_KEY_ID = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
 _ECHOED = ("--pack-sha3", "--log-pubkey", "--sealer-pubkey", "--token-b64", "--product", "--version", "--id", "--signer-id",
            "--component", "--srp-reference", "--filed-at", "--filed-by", "--source-version", "--divergence-reason",
-           "--shorter-use-reason", "--case-reference", "--aws-kms-key-id", "--aws-region", "--installed")   # values to the next option
+           "--shorter-use-reason", "--case-reference", "--aws-kms-key-id", "--aws-region", "--installed",
+           "--notification-id", "--request-ref", "--platform-version")   # values to the next option
 
 
 def _set_argv(argv: List[str]) -> None:
@@ -546,6 +549,32 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--strict", action="store_true", help="exit 1 when the notice disagrees with the ledger (ledger_consistency findings: no vulnerability record for its id, deadline already passed, another product version, component not in the recorded SBOM); default: findings are printed, the exit code does not change")
     s = sub.add_parser("check-notice", help="re-check a notice drop file under the glossary it records (and, with --ledger, against its ledger record)")
     s.add_argument("drop", help="the drop file written by `cra notice`"); s.add_argument("--ledger", help="the ledger the notice was recorded in")
+    s = sub.add_parser("submission", help="record what a person did and read on ENISA's portal: a submission, an outage, a request of the CSIRT, a status (spec/SRP_SUBMISSION.md)")
+    ssub = s.add_subparsers(dest="event", required=True)
+    s = ssub.add_parser("submitted", allow_abbrev=False, help="one stage of a notice was submitted on the portal",
+                        description="Records the submission next to the notice, with the deadline of the law (Art. 14: 72 hours from awareness for the "
+                        "notification) and the counter of the portal (ENISA FAQ 26: 48 hours from the early warning) side by side. Exit 0 recorded, 1 "
+                        "refused (nothing written, the code in the receipt) or, with --strict, recorded with findings. A declaration of the "
+                        "manufacturer, not a receipt of ENISA.")
+    common(s); s.add_argument("drop", help="the drop file of the notice submitted, recorded in this ledger")
+    s.add_argument("--notification-id", required=True, help="the Notification ID the portal shows")
+    s.add_argument("--at", required=True, help="the instant of the submission (ISO-8601 with zone)")
+    s.add_argument("--role", required=True, choices=list(ROLES))
+    s.add_argument("--csirt", required=True, metavar="CC", help="Member State of the CSIRT designated as coordinator chosen on the portal (ISO 3166-1 alpha-2, Greece GR)")
+    s.add_argument("--csirt-basis", required=True, choices=list(CSIRT_BASES), help="why that CSIRT (Art. 14(7))")
+    s.add_argument("--platform-version", help="the version the portal shows, e.g. 1.6")
+    s.add_argument("--portal-counter", help="the due date the portal shows for the next stage (ISO-8601 with zone)")
+    s.add_argument("--strict", action="store_true", help="exit 1 when there are findings (late, another CSIRT than before...); they are recorded and printed either way")
+    s = ssub.add_parser("platform-unavailable", allow_abbrev=False, help="the portal could not be used (this moves no deadline)"); common(s)
+    s.add_argument("--from", required=True, dest="from_utc"); s.add_argument("--to", dest="to_utc", help="absent: not known, or not over")
+    s.add_argument("--csirt-contacted", help="the instant the CSIRT was contacted directly (needs --csirt)"); s.add_argument("--csirt", metavar="CC")
+    s = ssub.add_parser("information-request", allow_abbrev=False, help="the CSIRT asked for more information (Art. 14(6))"); common(s)
+    s.add_argument("--notification-id", required=True); s.add_argument("--request-ref", required=True, help="a reference of the request (never its text)")
+    s.add_argument("--at", required=True, help="when it was received"); s.add_argument("--due", help="the date the CSIRT gave, if any")
+    s = ssub.add_parser("information-provided", allow_abbrev=False, help="a request recorded before was answered"); common(s)
+    s.add_argument("--notification-id", required=True); s.add_argument("--request-ref", required=True); s.add_argument("--at", required=True)
+    s = ssub.add_parser("csirt-status", allow_abbrev=False, help="the portal shows the notification as valid, invalid or closed"); common(s)
+    s.add_argument("--notification-id", required=True); s.add_argument("--status", required=True, choices=list(CSIRT_STATUSES)); s.add_argument("--at", required=True, help="when it was seen")
     s = sub.add_parser("import", help="import Art. 14 notices recorded by another tool (sbomify) as cra-srp/3 notices")
     isub = s.add_subparsers(dest="source_tool", required=True)
     s = isub.add_parser("sbomify", allow_abbrev=False, help="import a report of sbomify's CRA reporting API and its filings",
@@ -757,6 +786,25 @@ def _main(argv: List[str] = None) -> int:
     if a.cmd == "check-notice":
         r = check_notice(a.drop, a.ledger); _p(r)
         return 0 if r["verified"] else 1
+    if a.cmd == "submission":
+        lk = _locker(a)
+        try:
+            if a.event == "submitted":
+                r = srp_submission.submitted(lk, a.drop, a.notification_id, a.at, a.role, a.csirt, a.csirt_basis, a.platform_version, a.portal_counter)
+            elif a.event == "platform-unavailable":
+                r = srp_submission.platform_unavailable(lk, a.from_utc, a.to_utc, a.csirt_contacted, a.csirt)
+            elif a.event == "information-request":
+                r = srp_submission.information_request(lk, a.notification_id, a.request_ref, a.at, a.due)
+            elif a.event == "information-provided":
+                r = srp_submission.information_provided(lk, a.notification_id, a.request_ref, a.at)
+            else:
+                r = srp_submission.csirt_status(lk, a.notification_id, a.status, a.at)
+        except srp_submission.SubmissionRefused as e:
+            _p({"recorded": None, "reasons": [{"code": e.code, "detail": e.detail[:400]}]}); return 1
+        for f in r["findings"]:
+            _say(f"cra submission: warning: {f['code']}: {f['detail']}\n")
+        _p(r)
+        return 1 if a.event == "submitted" and a.strict and r["findings"] else 0
     if a.cmd == "import":
         from .sbomify_import import ImportRefused, ImportStopped, run_import
         lk = _locker(a)

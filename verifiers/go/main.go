@@ -48,7 +48,7 @@ const (
 	genesis   = "0000000000000000000000000000000000000000000000000000000000000000"
 )
 
-var recordKinds = map[string]bool{"cra_sbom": true, "cra_vuln": true, "cra_srp_notice": true, "cra_longterm_seal": true, "cra_pack_anchor": true}
+var recordKinds = map[string]bool{"cra_sbom": true, "cra_vuln": true, "cra_srp_notice": true, "cra_longterm_seal": true, "cra_pack_anchor": true, "cra_srp_submission": true}
 
 // Closed schema (2026-10-10, CHANGELOG «closed schema: a field nobody defined is never silent»): the same lists as
 // omega_cra_evol/verify_pack.py PACK_KEYS / ENTRY_KEYS and signing.py SIDECAR_KEYS. A key nobody defined is a NAMED FAIL

@@ -54,7 +54,7 @@ class OptionOnce(unittest.TestCase):
                         self.assertEqual(self.said(parser, two), (2, True))
                     self.assertFalse(self.said(parser, [o, value])[1])      # control: once, and once again by the same parser
                 counted += 1
-        self.assertEqual(counted, 103)
+        self.assertEqual(counted, 149)
 
 
 if __name__ == "__main__":

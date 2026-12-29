@@ -328,6 +328,21 @@ srp_notice.check_source_filing(source: Any, filing: Any, stream: str, glossary_v
 srp_notice.glossary(version: str=CURRENT_GLOSSARY) -> Dict[str, Any]
 srp_notice.schema(stream: str, glossary_version: str=CURRENT_GLOSSARY) -> Dict[str, Dict[str, Any]]
 srp_notice.template(stream: str, stage: str, glossary_version: str=CURRENT_GLOSSARY) -> Dict[str, Any]
+srp_submission.CSIRT_BASES: const
+srp_submission.CSIRT_STATUSES: const
+srp_submission.EVENTS: const
+srp_submission.KIND: const
+srp_submission.PORTAL_COUNTER_VERSIONS: const
+srp_submission.SCHEMA: const
+srp_submission.SCOPE: const
+srp_submission.SubmissionRefused: class(ValueError)
+srp_submission.SubmissionRefused.__init__(self, code: str, detail: str) -> None
+srp_submission.check_record(d: Any) -> List[str]
+srp_submission.csirt_status(lk: EvidenceLocker, notification_id: str, status: str, seen_utc: str) -> Dict[str, Any]
+srp_submission.information_provided(lk: EvidenceLocker, notification_id: str, request_ref: str, provided_utc: str) -> Dict[str, Any]
+srp_submission.information_request(lk: EvidenceLocker, notification_id: str, request_ref: str, received_utc: str, due_utc: Optional[str]=None) -> Dict[str, Any]
+srp_submission.platform_unavailable(lk: EvidenceLocker, from_utc: str, to_utc: Optional[str]=None, csirt_contacted_utc: Optional[str]=None, csirt: Optional[str]=None) -> Dict[str, Any]
+srp_submission.submitted(lk: EvidenceLocker, drop_path: str, notification_id: str, submitted_utc: str, role: str, csirt: str, csirt_basis: str, platform_version: Optional[str]=None, portal_counter: Optional[str]=None) -> Dict[str, Any]
 time_anchor.REASONS: const
 time_anchor.TimeAnchorNotRun: class(OSError)
 time_anchor.make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str, bytes]], timeout: float=30.0) -> Callable[[Dict[str, Any]], bool]
