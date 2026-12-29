@@ -60,7 +60,7 @@ def _z(d: datetime) -> str:
 
 def _is_instant(v: Any) -> bool:
     from .signing import is_instant
-    return type(v) is str and _INSTANT.fullmatch(v) is not None and is_instant(v)
+    return type(v) is str and _INSTANT.fullmatch(v) is not None and is_instant(v) and v[:4] != "0000"     # year 0: none in `datetime`, never written
 
 
 # ── the closed form: key -> test of its value (spec §2) ───────────────────────
@@ -221,6 +221,9 @@ def _at(v: Optional[str], name: str, future: bool = False) -> Optional[str]:
     if v is None:
         return None
     try:
+        from .signing import is_instant
+        if type(v) is not str or not is_instant(v):     # parse_utc alone reads "+01:60" as +02:00, a space around, "t" and "z"
+            raise ValueError("an instant as 2026-12-01T10:00:00Z or with its offset, +01:00 (RFC 3339)")
         t = parse_utc(v)
         if t.microsecond:
             raise ValueError("no fraction of a second")
@@ -342,7 +345,7 @@ def submitted(lk: EvidenceLocker, drop_path: str, notification_id: str, submitte
     if shown is not None and counter is None:
         raise SubmissionRefused("form", f"portal counter: ENISA describes none after {stage} of the stream {stream} (FAQ, question 26)")
     if legal["late"]:
-        find("late", f"submitted {at}, due {legal['deadline_utc']} (Art. 14)")
+        find("late", f"submitted {at}, due {legal['deadline_utc']} (Art. 14, counted from the declared instant itself: spec/SRP_SUBMISSION.md §2.2)")
     if legal["obligation"] is False:
         find("not_yet_obliged", f"no reporting obligation of a {role} for an awareness at {legal['awareness_utc']}")
     needs = {"notification": "early_warning", "final_report": "notification"}.get(stage)

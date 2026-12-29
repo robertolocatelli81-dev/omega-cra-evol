@@ -7,7 +7,8 @@
   deadline of the Regulation (72 hours from awareness) and the counter of the portal (48 hours from the early warning, ENISA FAQ question
   26, read on 29/12/2026). `cra submission platform-unavailable` records an outage and moves no deadline; `information-request`, `information-provided`
   and `csirt-status` record what followed. A refusal has a code and writes nothing; what is odd (late, another CSIRT than before) is recorded and
-  printed, exit 1 with `--strict`. It is a declaration of the manufacturer, not a receipt.
+  printed, exit 1 with `--strict`. It is a declaration of the manufacturer, not a receipt. `late` is this tool's count on the two declared instants, from the
+  instant itself: not a finding that the law was broken or kept (spec/SRP_SUBMISSION.md §2.2). An instant is given as RFC 3339 with `Z` or an existing offset.
 - **Attestation v0.3** (spec/art14-filing/v0.3): `cra attest --submission ID` signs that record with the notice, and `--evidence KIND FILE
   TOKEN` the SHA-256 and SHA3-256 of a screenshot, an e-mail or a PDF you kept, with an RFC 3161 token over it. The evidence does not prove that ENISA or a
   CSIRT received anything, and the receipt says so; the file enters neither the ledger nor the statement, because it carries personal data.
@@ -17,11 +18,12 @@
   key hint. No public log is contacted and none is written in it. Measured on 29/12/2026 with cosign 3.1.7 without network: `verify-blob-attestation --key …
   --insecure-ignore-tlog=true` answers `Verified OK` for v0.2 and v0.3 and exits 1 for another file or another type. A bundle cosign signs itself with an
   Ed25519 key is not read here: it uses Ed25519ph.
-- **One spelling for a base64 value (changes verdicts).** `cra verify-attestation` and `cra seal --token-b64` took a last character whose unused bits
+- **Fewer spellings for a base64 value (changes verdicts).** `cra verify-attestation` and `cra seal --token-b64` took a last character whose unused bits
   are not zero (RFC 4648 §3.5): one signature or token had several texts and hashes. The signed bytes were the same, so nothing could be forged. Refused now
   in every envelope and when a token is written. A value without padding stays readable in a bare v0.1 or v0.2 envelope (a published vector has
   one); v0.3 and a bundle ask for it. A seal already written with such a token keeps its verdict and is listed in `token_b64_not_canonical`
-  (spec/TIME_ANCHOR.md §12).
+  (spec/TIME_ANCHOR.md §12). What stays: a token has one spelling; `payload` and `sig` of an envelope have one for each of the two alphabets of DSSE (standard and
+  URL-safe), so two in v0.3 and in a bundle, and four in a bare v0.1 or v0.2 envelope (with and without padding). The receipt does not say which was used.
 - **The fields of BSI TR-03183-2 v2.1.0, one by one** (`cra bsi-fields SBOM`, spec/BSI_FIELDS.md): each required field with its clause, how many
   components have it, which lack it, and for which kinds of component the guideline does not ask it. CycloneDX 1.6 or higher and SPDX 3.0.1, read where §8.2 of
   the guideline puts each field; a document the guideline's §4 does not accept is not assessed. It records nothing and changes no verdict of `cra sbom`.
@@ -29,7 +31,8 @@
   weekly workflow, `legal-sources-drift`, runs `scripts/legal_sources.py check`: new acts in CELLAR, the version of the portal, the dates of ENISA's FAQ and
   manual and of the Commission's page on conformity assessment.
 - **The verifiers in JavaScript, Go and Rust** know the new kind of record and recompute its `record_sha3`; 225 differential cases, 0 divergences. They read packs and
-  ledgers, not attestations, as before. A verifier of 0.17.0 counts such an entry as of a kind it does not know (spec/SRP_SUBMISSION.md §5).
+  ledgers, not attestations, as before. **A verifier of 0.17.0 or earlier** (Python, JavaScript, Go or Rust) counts such an entry as of a kind it does not know: it
+  checks the chain through it and does **not** recompute its `record_sha3` (spec/SRP_SUBMISSION.md §5). Verify a ledger that has such records with 0.18.0.
 - **Python API** (provisional tier): new modules `omega_cra_evol.srp_submission`, `.sigstore_bundle` and `.bsi_fields`; new names `TYPE_URI_V03` and `EVIDENCE_KINDS` in
   `.art14_attest`, `decode_token` in `.rfc3161_token`, `check_file_token` in `.time_anchor`; `build_statement` takes `submission` and `evidence`,
   `verify_envelope` `evidence_paths` and `tsa_certs`. Nothing removed.

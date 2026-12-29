@@ -222,8 +222,9 @@ class Nesting(unittest.TestCase):
         """a thread that is not a daemon is waited for when the interpreter closes: under Python 3.13 a Ctrl-C ended the command
         only when the check did (24 s of 25, measured on Linux)"""
         code = """if True:
-            import _thread, threading, time
+            import _thread, signal, threading, time
             from omega_cra_evol import canonical
+            signal.signal(signal.SIGINT, signal.default_int_handler)   # a launcher with `&` leaves SIGINT ignored: interrupt_main would do nothing
             def check():
                 end = time.time() + 40
                 while time.time() < end:

@@ -13,10 +13,10 @@ proves, as every record of the ledger, that it existed at its place in the chain
 | what | source | read |
 |---|---|---|
 | the deadlines, the CSIRT, the intermediate report | Regulation (EU) 2024/2847, Art. 14(2), 14(4), 14(6), 14(7), OJ text, sha256 `fe0cca4a0caec50e7cf5a91432b94a19b211f86be8584fdba56372bdcea571ed`; the English text of Art. 14 is not changed by Regulation (EU) 2025/327 nor by the corrigenda (R(05) and R(08) correct the Slovak Art. 14(6) and the Slovenian Art. 14(7): spec/LEGAL_BASIS.md) | 29/12/2026 |
-| the counters, a wrong CSIRT, an outage, closing | ENISA, SRP FAQ, "Updated: 17 November 2026", questions 15, 18, 25, 26, 34, sha256 of the page as fetched `7e9d6228b290bcd6a9989d61122e03ae9f230c22fe79d732fc57e02210ecd645` | 29/12/2026 |
+| the counters, a wrong CSIRT, an outage, closing | ENISA, SRP FAQ, "Updated: 17 November 2026", questions 15, 18, 25, 26 ("How are the 72-hour and Final Report counters calculated?": the page numbers a second question 26, on what CSIRTs do with the information, which is not meant here), 34, sha256 of the page as fetched `7e9d6228b290bcd6a9989d61122e03ae9f230c22fe79d732fc57e02210ecd645` | 29/12/2026 |
 | the Notification ID, the three steps, the statuses | ENISA, SRP Assigned Representative User Manual v1.6 (15/12/2026), sha256 `8723ffd58c3c8dbb5b58e9c496073da3996f92a8d0606ee14ed56d01b75be6ed` | 29/12/2026 |
 
-The FAQ page carries a value that changes at every fetch: its sha256 names the bytes read, not a version of the page.
+The sha256 of the FAQ page names the bytes read, not a version of the page (three fetches on 29/12/2026 gave the same bytes; the date line is what the weekly check reads).
 
 **The counter of the portal is not the deadline of the law.** Art. 14(2)(b) and 14(4)(b) count 72 hours from the
 moment the manufacturer became aware. FAQ question 26: "In the current release, the 72-hour counter displays a due
@@ -32,7 +32,7 @@ A ledger entry whose `data` has `kind` `cra_srp_submission`, `schema` `cra-srp-s
 the keys are exactly the ones below, at every level; an unknown key, a missing one, another JSON type or a value
 outside a list is a reason to refuse the record, both when it is written and when it is read (§5).
 
-Instants are written `YYYY-MM-DDThh:mm:ssZ` (UTC, no fraction). A **reference** is a string of 1 to 255 characters with no
+Instants are written `YYYY-MM-DDThh:mm:ssZ` (UTC, no fraction, years 0001 to 9999). A **reference** is a string of 1 to 255 characters with no
 control character and no space at either end (spec/art14-filing/v0.2 §2.2): ENISA publishes no grammar of the
 Notification ID, so none is assumed. A **country** is an ISO 3166-1 alpha-2 code of an EU Member State (Greece is `GR`).
 
@@ -69,6 +69,14 @@ The stage is one of `early_warning`, `notification`, `final_report`, `intermedia
 
 "Without undue delay" (Art. 14(2), 14(4)) comes before every one of these: `late` false says that the outer limit was
 kept, not that there was no undue delay.
+
+**`late` is a count of this tool on two instants the manufacturer declares** (the awareness in the notice, `submitted_utc`): it is
+not a finding that the law was or was not kept. The deadline runs from the instant itself, to the second. Regulation (EEC, Euratom) No
+1182/71 Art. 3, where it applies, ends a period later (after the hour of the event for 24 and 72 hours; at the end of the last day,
+or of the next working day, for 14 days and one month: spec/LEGAL_BASIS.md), so a submission this record calls late by less than that
+may be in time under it. Art. 14(2)(b)-(c) and 14(4)(b)-(c) ask for a stage "unless the relevant information has already been
+provided": the record cannot know that. When `obligation` is null (it depends on the reading of the start day) `late` is computed as if
+the obligation applied.
 
 ### 2.3 `portal_counter`: what the portal counts
 
@@ -115,7 +123,8 @@ made again to the right one (FAQ 18).
 ## 4. Writing (`cra submission`)
 
 `cra submission submitted DROP …` takes the notice from the drop file, which `cra check-notice DROP --ledger L` must verify; the
-other events take options only. Refused, exit 1 and nothing written (the code is in the receipt):
+other events take options only. An instant is given as RFC 3339 with `Z` or an offset that exists (`2026-12-01T11:00:00+01:00`), without a
+fraction, and is recorded in UTC; anything else (no zone, `+01:60`, a space around it, a lower-case `t` or `z`) is `form`. Refused, exit 1 and nothing written (the code is in the receipt):
 
 | code | when |
 |---|---|

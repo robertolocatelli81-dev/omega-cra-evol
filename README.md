@@ -117,7 +117,12 @@ cra verify-attestation ew.sigstore.json --trust-store trust.json --drop "$DROP" 
 ```
 
 - **Two clocks, kept apart.** The law counts 72 hours from awareness (Art. 14(2)(b), 14(4)(b)); the portal shows 48 hours from the early
-  warning (ENISA's FAQ, question 26, read on 29/12/2026). The record has both; `late` looks at the law only.
+  warning (ENISA's FAQ, question 26, read on 29/12/2026). The record has both; `late` looks at the law only, and is this tool's count on the
+  instants you declare, not a finding that the law was broken or kept ([spec §2.2](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/SRP_SUBMISSION.md)).
+- **The example warns, and that is right.** Its dates are in the past: `cra submission` prints `prepared_after_submission` (the notice was generated today, after
+  the `--at` given) and still records, exit 0.
+- **Older verifiers.** A verifier of 0.17.0 or earlier, in any of the four languages, checks the chain through a submission record but does not recompute its
+  `record_sha3` (a kind it does not know): verify such a ledger with 0.18.0.
 - **The evidence does not prove that ENISA or a CSIRT received anything.** It proves that a file with that fingerprint existed at the time of its
   RFC 3161 token, and that you tie it to this submission. Without `--tsa-cert` the time is reported as not verified.
 - **The file never enters the ledger or the statement**, only its SHA-256 and SHA3-256: a screenshot or an e-mail carries personal data and details of the vulnerability.

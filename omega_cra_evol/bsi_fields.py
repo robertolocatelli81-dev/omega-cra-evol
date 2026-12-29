@@ -1,3 +1,4 @@
+# SPDX-License-Identifier: AGPL-3.0-or-later
 """The data fields of BSI TR-03183-2 v2.1.0, one by one (spec/BSI_FIELDS.md). Reads one SBOM; writes nothing, decides nothing for `cra sbom`."""
 from __future__ import annotations
 

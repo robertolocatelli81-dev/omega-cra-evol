@@ -27,6 +27,9 @@ verifies it with cosign says so (`--insecure-ignore-tlog=true`): cosign then pro
 - The signature has **no `keyid`**: cosign 3.1.7 refuses a bundle whose signature has one ("accepted signatures do not match threshold, Found: 0"; measured on 29/12/2026
   with the signer id, with the hint, and with its hexadecimal form as `keyid`). A verifier without a keyid tries every key of its trust store (v0.1 §5).
 - The signature is Ed25519 of RFC 8032 over the DSSE PAE, as in the bare envelope.
+- **A declared difference from the text of the format.** `sigstore_bundle.proto` says that, when the verification material has a key hint and the content is a DSSE
+  envelope, "the key hints MUST be exactly the same in the verification material and in the DSSE envelope". cosign 3.1.7 itself writes a hint and no `keyid`
+  (measured on 29/12/2026 with `cosign attest-blob --key`) and refuses a bundle that has both: this tool writes what cosign writes and reads.
 
 ```
 cosign verify-blob-attestation --key pub.pem --bundle notice.sigstore.json --insecure-ignore-tlog=true --type <TypeURI> DROP
@@ -52,6 +55,8 @@ The format says that clients must also be able to read the media types of its ve
 
 Then everything is as for a bare envelope. `tlogEntries` and `timestampVerificationData`, when present and not empty, are **not evaluated** and the receipt says so
 (`bundle.not_evaluated`): the verdict is about the signature of a trusted key, and nothing is said of a log or of a time. The hint, and a `keyid` equal to it, choose no key: every key of the trust store is tried, and the hint is shown.
+The hint is not authenticated (the format calls it so) and is **not compared with the key that verified**: a bundle signed by one trusted key may carry the hint of any other key, or any text
+(cosign 3.1.7 answers `Verified OK` for it too). Who signed is `trusted_by`, never `bundle.hint`.
 
 **A bundle that cosign signs with an Ed25519 key is not read here.** cosign 3.1.7 signs it with Ed25519ph (the prehashed variant of RFC 8032), which is another algorithm:
 `signature_failed`. Measured on 29/12/2026: OpenSSL 4.1.1 verifies such a signature with `instance:Ed25519ph` and not with `instance:Ed25519`, and

@@ -52,3 +52,5 @@ C159 omega_cra_evol/cli.py:650 chiuso dal ciclo `sp_.allow_abbrev = False` su og
 C159 omega_cra_evol/cli.py:662 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
 C159 omega_cra_evol/cli.py:666 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
 C159 omega_cra_evol/cli.py:667 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C184 omega_cra_evol/longterm.py:95 lettura di un sigillo già scritto: una grafia non canonica tiene il verdetto ed è elencata in token_b64_not_canonical (spec/TIME_ANCHOR.md §12, _token_respelled; tests/test_review_0180_20261229.py)
+C184 omega_cra_evol/time_anchor.py:90 base64 di un blocco PEM di certificato dato come pin: conta il DER, la grafia del PEM non entra in nessuna impronta né in un verdetto
