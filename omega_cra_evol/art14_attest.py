@@ -1,9 +1,9 @@
 # SPDX-License-Identifier: AGPL-3.0-or-later
-"""Predicate type `art14-filing` v0.1 and v0.2 (spec/art14-filing/v0.1/README.md, v0.2/README.md): an in-toto Statement v1
+"""Predicate type `art14-filing` v0.1, v0.2 and v0.3 (spec/art14-filing/v0.1/README.md, v0.2/README.md, v0.3/README.md): an in-toto Statement v1
 in a DSSE envelope, signed with Ed25519, about one Art. 14 notice drop file (cra-srp/2 or cra-srp/3) — its stage and glossary,
 what the tool recorded about its filing (a declaration), its source, and its place in the ledger; v0.2 adds the CVE / EUVD
 identifiers of the notice (`vulnerabilityIds`, equal to the notice's when the drop file is given: rule 5) and a declared
-`caseReference` (never checkable).
+`caseReference` (never checkable); v0.3 adds the record of the submission on ENISA's portal and time-stamped fingerprints of its evidence.
 
 `build_statement` + `sign_envelope` (`cra attest`) and `verify_envelope` (`cra verify-attestation`). The verifier checks
 the envelope first (DSSE: decode, payload type, signatures over PAE with the trust store key a keyid names, or every
@@ -17,9 +17,9 @@ from __future__ import annotations
 # The names other code may import from this module (provisional tier of API.md: typed, may change in a minor
 # release with a changelog note). Everything else here is private. tests/test_api_surface.py keeps the list.
 __all__ = [
-    "AttestRefused", "ID_FIELDS", "ID_FORMS", "MAX_ENVELOPE_BYTES", "NOT_CHECKABLE", "NOT_CHECKED",
+    "AttestRefused", "EVIDENCE_KINDS", "ID_FIELDS", "ID_FORMS", "MAX_ENVELOPE_BYTES", "NOT_CHECKABLE", "NOT_CHECKED",
     "NOT_EVALUATED", "PAYLOAD_TYPE", "PREDICATE_TYPE_MAX", "REGULATION", "STATEMENT_TYPE", "TYPE_OF",
-    "TYPE_URI", "TYPE_URI_V02", "VERSIONS", "b64decode", "build_statement", "check_statement",
+    "TYPE_URI", "TYPE_URI_V02", "TYPE_URI_V03", "VERSIONS", "b64decode", "build_statement", "check_statement",
     "notice_identifiers", "pae", "reference_ok", "sign_envelope", "verify_envelope", "z",
 ]
 
@@ -34,14 +34,17 @@ from typing import Any, Dict, List, Optional, Tuple
 from ._nucleo.jsonio import json_loads_bounded
 from .canonical import sha3_hex
 from .ledger import Ledger, _name_shown, read_regular
+from .rfc3161_token import OID_SHA256, decode_token, gen_time_seconds, rfc3161_tstinfo
 from .srp_notice import ALL_STAGES, GLOSSARIES, RULE9_STAGES, SOURCE_TOOLS, STREAMS, schema
-from .vuln import EARLY_WARNING_HOURS, NOTIFICATION_HOURS, parse_utc
+from .applicability import ROLES
+from .vuln import CLOCK_SKEW, EARLY_WARNING_HOURS, NOTIFICATION_HOURS, parse_utc
 
-# The two TypeURIs are frozen opaque identifiers (in every signed statement): they keep the repository name they were
+# The TypeURIs are frozen opaque identifiers (in every signed statement): the first two keep the repository name they were
 # defined under, also after the 0.10.0 rename; a new version of the predicate takes a new TypeURI.
 TYPE_URI = "https://github.com/robertolocatelli81-dev/cra-evidence/tree/master/spec/art14-filing/v0.1"
 TYPE_URI_V02 = "https://github.com/robertolocatelli81-dev/cra-evidence/tree/master/spec/art14-filing/v0.2"
-VERSIONS = {TYPE_URI: "v0.1", TYPE_URI_V02: "v0.2"}
+TYPE_URI_V03 = "https://github.com/robertolocatelli81-dev/omega-cra-evol/tree/master/spec/art14-filing/v0.3"
+VERSIONS = {TYPE_URI: "v0.1", TYPE_URI_V02: "v0.2", TYPE_URI_V03: "v0.3"}
 TYPE_OF = {v: k for k, v in VERSIONS.items()}
 PAYLOAD_TYPE = "application/vnd.in-toto+json"
 STATEMENT_TYPE = "https://in-toto.io/Statement/v1"
@@ -57,6 +60,14 @@ _FILING_KEYS = frozenset({"declaredBy", "srpReference", "filedAt", "filedBy"})
 _SOURCE_KEYS = frozenset({"tool", "toolVersion", "documentSha256", "absentAtSource"})
 _LEDGER_KEYS = frozenset({"entryIndex", "entryHash"})
 _V02_OPTIONAL = frozenset({"vulnerabilityIds", "caseReference"})
+_SUBMISSION_KEYS = frozenset({"entryIndex", "entryHash", "notificationId", "submittedAt", "reporterRole", "csirt", "csirtBasis",
+                              "platformVersion", "legalDeadlineAt", "portalCounterAt"})
+_EVIDENCE_KEYS = frozenset({"kind", "sha256", "sha3_256", "rfc3161"})
+# v0.3 §4: the first bytes of a file of each kind (an e-mail: a header line of RFC 5322, or an Outlook .msg)
+EVIDENCE_KINDS = {"screenshot": re.compile(rb"\x89PNG\r\n\x1a\n|\xff\xd8\xff|RIFF[\x00-\xff]{4}WEBP"), "pdf": re.compile(rb"%PDF-"),
+                  "email": re.compile(rb"[!-9;-~]+:|From |\xd0\xcf\x11\xe0\xa1\xb1\x1a\xe1")}
+MAX_EVIDENCE, MAX_TOKEN_CHARS, MAX_EVIDENCE_BYTES = 16, 65536, 64 * 1024 * 1024
+TIME_NOT_VERIFIED = "not verified (give --tsa-cert)"
 _ID_KEYS = frozenset({"scheme", "id"})
 _CASE_KEYS = frozenset({"issuer", "id"})
 # v0.2 §2.1: full match, [0-9] = ASCII digits only (no `$`, which accepts a final newline; no `\d`, which accepts any
@@ -170,7 +181,8 @@ def _case_value(p: Dict[str, Any], k: str) -> Any:
 
 def build_statement(drop_path: str, ledger_path: str, product_id: Optional[str] = None, product_version: Optional[str] = None,
                     attested_at: Optional[datetime] = None, filing: Optional[Dict[str, str]] = None,
-                    predicate: str = "v0.1", case_reference: Optional[Dict[str, str]] = None) -> bytes:
+                    predicate: str = "v0.1", case_reference: Optional[Dict[str, str]] = None, submission: Optional[str] = None,
+                    evidence: Optional[List[Tuple[str, str, str]]] = None) -> bytes:
     """The Statement's exact bytes (canonical JSON, keys sorted). Refused unless the drop file is a cra-srp/2 notice
     (written by `cra notice`) or a cra-srp/3 notice that `cra check-notice` verifies against this ledger.
     product: from the ledger record when it carries it (0.8.0 on; a different --product/--version is refused), else
@@ -179,13 +191,20 @@ def build_statement(drop_path: str, ledger_path: str, product_id: Optional[str] 
     predicate: "v0.1" (the library default, the bytes of 0.8.0 but source.toolVersion of a cra-srp/2 notice, which is
     this package's version) or "v0.2" (`cra attest`'s
     default): v0.2 carries the notice's CVE / EUVD identifiers (read from the drop file, v0.2 §6; one out of form is
-    refused) and, if given, case_reference {"issuer", "id"} (v0.2 §2.2)."""
+    refused) and, if given, case_reference {"issuer", "id"} (v0.2 §2.2). "v0.3" needs `submission`, the Notification ID
+    under which the ledger records this notice as submitted; `evidence`: [(kind, file, file of its RFC 3161 token)]."""
     from . import __version__
     from .notice_check import MAX_DROP_BYTES, _parse_json_object, check_notice
     if predicate not in TYPE_OF:
-        raise AttestRefused(f"predicate {predicate!r}: v0.1 or v0.2")
+        raise AttestRefused(f"predicate {predicate!r}: v0.1, v0.2 or v0.3")
+    if (predicate == "v0.3") != (submission is not None):
+        raise AttestRefused("art14-filing v0.3 and --submission go together (v0.3 §4)")
+    if evidence and submission is None:
+        raise AttestRefused("--evidence: of a submission, give --submission")
+    if submission is not None and filing is not None:
+        raise AttestRefused("--filed-at/--srp-reference/--filed-by: the submission says it (art14-filing v0.3 §2)")
     if case_reference is not None:
-        if predicate != "v0.2":
+        if predicate == "v0.1":
             raise AttestRefused("--case-reference: a field of art14-filing v0.2 (not of v0.1)")
         if (not isinstance(case_reference, dict) or set(case_reference) != _CASE_KEYS
                 or not all(reference_ok(case_reference[k]) for k in ("issuer", "id"))):
@@ -263,7 +282,11 @@ def build_statement(drop_path: str, ledger_path: str, product_id: Optional[str] 
             "awareAt": z(aware), "deadlineAt": deadline, "filing": filing_p, "source": source,
             "ledger": {"entryIndex": hits[0]["idx"], "entryHash": hits[0]["self_hash"]},
             "attestedAt": z(now.replace(microsecond=0))}
-    if predicate == "v0.2":
+    if submission is not None:
+        pred["submission"] = _submission_of(ledger_path, sha3, hits[0]["idx"], (product_id, product_version), submission)
+        if evidence:
+            pred["submissionEvidence"] = [_evidence_entry(*e) for e in evidence]
+    if predicate != "v0.1":
         ids = notice_identifiers(p)
         for e in ids:
             if type(e["id"]) is not str or not ID_FORMS[e["scheme"]].fullmatch(e["id"]):
@@ -280,6 +303,39 @@ def build_statement(drop_path: str, ledger_path: str, product_id: Optional[str] 
     if errs:
         raise AttestRefused(f"statement refused by its own verifier: {errs}")
     return payload
+
+
+def _submission_fields(e: Dict[str, Any]) -> Dict[str, Any]:
+    """v0.3 §2: what `submission` says of the ledger entry `e`, a `submitted` record"""
+    d = e["data"]
+    pc = d["portal_counter"] or {}
+    return {"entryIndex": e["idx"], "entryHash": e["self_hash"], "notificationId": d["notification_id"], "submittedAt": d["submitted_utc"],
+            "reporterRole": d["role"], "csirt": d["csirt"]["country"], "csirtBasis": d["csirt"]["basis"],
+            "platformVersion": d["platform_version"], "legalDeadlineAt": d["legal"]["deadline_utc"],
+            "portalCounterAt": pc.get("shown_utc") or pc.get("computed_utc")}
+
+
+def _submission_of(ledger_path: str, drop_sha3: str, notice_idx: int, product: Tuple[Any, Any], notification_id: str) -> Dict[str, Any]:
+    from .srp_submission import KIND, check_record
+    hits = [e for e in Ledger(ledger_path).entries() if e["data"].get("kind") == KIND and e["data"].get("event") == "submitted"
+            and e["data"].get("notification_id") == notification_id and not check_record(e["data"])
+            and (e["data"]["notice"]["drop_sha3"], e["data"]["notice"]["entry_idx"]) == (drop_sha3, notice_idx)
+            and (e["data"]["product_id"], e["data"]["product_version"]) == product]
+    if len(hits) != 1:
+        raise AttestRefused(f"--submission {notification_id!r}: {len(hits)} records of this notice submitted with that Notification ID "
+                            "(exactly one expected: cra submission submitted)")
+    return _submission_fields(hits[0])
+
+
+def _evidence_entry(kind: str, path: str, token_path: str) -> Dict[str, str]:
+    """v0.3 §4: the fingerprints of one file, read once, and its token; the file itself goes nowhere"""
+    if kind not in EVIDENCE_KINDS:
+        raise AttestRefused(f"--evidence {kind!r}: one of {list(EVIDENCE_KINDS)}")
+    raw, token = read_regular(path, MAX_EVIDENCE_BYTES), read_regular(token_path, MAX_TOKEN_CHARS)
+    if not EVIDENCE_KINDS[kind].match(raw):
+        raise AttestRefused(f"--evidence {kind}: the first bytes of {os.path.basename(path)!r} are not of that kind")
+    return {"kind": kind, "sha256": hashlib.sha256(raw).hexdigest(), "sha3_256": hashlib.sha3_256(raw).hexdigest(),
+            "rfc3161": base64.b64encode(token).decode("ascii")}
 
 
 def sign_envelope(payload: bytes, key: Tuple[Any, str], signer_id: str, payload_type: str = PAYLOAD_TYPE) -> Dict[str, Any]:
@@ -368,7 +424,7 @@ def _closed(obj: Dict[str, Any], keys: frozenset, where: str, reasons: List[Dict
 
 def _check_predicate(pr: Dict[str, Any], reasons: List[Dict[str, str]], version: str = "v0.1") -> None:
     n0 = len(reasons)
-    if not _closed(pr, _PRED_KEYS, "predicate", reasons, _V02_OPTIONAL if version == "v0.2" else frozenset()):
+    if not _closed(pr, _PRED_KEYS, "predicate", reasons, frozenset() if version == "v0.1" else _V02_OPTIONAL | ({"submission", "submissionEvidence"} if version == "v0.3" else set())):
         return
     def typ(ok: bool, where: str, want: str):
         if not ok:
@@ -393,6 +449,8 @@ def _check_predicate(pr: Dict[str, Any], reasons: List[Dict[str, str]], version:
     enum(pr["glossaryVersion"], tuple(GLOSSARIES), "glossaryVersion")
     enum(pr["noticeRules"], ("srp-notice/1", "srp-notice/2"), "noticeRules")
     typ(pr["complete"] is None or type(pr["complete"]) is bool, "complete", "true, false or null")
+    if version == "v0.3" and "submission" not in pr:
+        _r(reasons, "predicate_missing_key", "predicate: missing keys ['submission'] (v0.3 §2)")
     typ(type(pr["missingRequired"]) is list and all(type(x) is str for x in pr["missingRequired"]), "missingRequired", "a list of strings")
     ts(pr["awareAt"], "awareAt")
     ts(pr["deadlineAt"], "deadlineAt", nullable=True)
@@ -426,6 +484,24 @@ def _check_predicate(pr: Dict[str, Any], reasons: List[Dict[str, str]], version:
                 if typ(type(cr[k]) is str, f"caseReference.{k}", "a string") and not reference_ok(cr[k]):
                     _r(reasons, "predicate_identifier", f"caseReference.{k} {cr[k][:80]!r}: 1 to 255 characters, no control "
                                                         "character, no leading or trailing space (v0.2 §2.2)")
+    if "submission" in pr:
+        from .srp_submission import _COUNTRIES, _PLATFORM, CSIRT_BASES
+        sm = pr["submission"]
+        if typ(isinstance(sm, dict), "submission", "an object") and _closed(sm, _SUBMISSION_KEYS, "submission", reasons):
+            typ(type(sm["entryIndex"]) is int and 0 <= sm["entryIndex"] <= 2 ** 53 - 1, "submission.entryIndex", "a non-negative integer")
+            typ(type(sm["entryHash"]) is str and _HEX64.fullmatch(sm["entryHash"]) is not None, "submission.entryHash", "64 lower-case hex")
+            if typ(type(sm["notificationId"]) is str, "submission.notificationId", "a string") and not reference_ok(sm["notificationId"]):
+                _r(reasons, "predicate_identifier", "submission.notificationId: 1 to 255 characters, no control character, no leading or trailing space")
+            enum(sm["reporterRole"], ROLES, "submission.reporterRole")
+            enum(sm["csirt"], sorted(_COUNTRIES), "submission.csirt")
+            enum(sm["csirtBasis"], CSIRT_BASES, "submission.csirtBasis")
+            typ(sm["platformVersion"] is None or (type(sm["platformVersion"]) is str and _PLATFORM.fullmatch(sm["platformVersion"]) is not None),
+                "submission.platformVersion", "a version as 1.6, or null")
+            ts(sm["submittedAt"], "submission.submittedAt")
+            ts(sm["legalDeadlineAt"], "submission.legalDeadlineAt", nullable=True)
+            ts(sm["portalCounterAt"], "submission.portalCounterAt", nullable=True)
+    if "submissionEvidence" in pr:
+        _check_evidence_form(pr["submissionEvidence"], reasons)
     if len(reasons) > n0:
         return
     # §4.1 and the predicate's own consistency
@@ -458,6 +534,65 @@ def _check_predicate(pr: Dict[str, Any], reasons: List[Dict[str, str]], version:
         _r(reasons, "deadline", f"deadlineAt {pr['deadlineAt']!r}: computed from awareAt it is {want!r} at stage {pr['stage']}")
     if fil is not None and parse_utc(pr["attestedAt"]) < parse_utc(fil["filedAt"]):
         _r(reasons, "rule4", "attestedAt is earlier than filing.filedAt (§4.2 rule 4)")
+
+
+    if version == "v0.3":
+        sm = pr["submission"]
+        if src["tool"] == "cra-evidence" and fil is not None:
+            _r(reasons, "predicate_rule", "filing must be null for a notice of cra-evidence: submission says it (v0.3 §2)")
+        if want is not None and sm["legalDeadlineAt"] != z(parse_utc(want).replace(microsecond=0)):
+            _r(reasons, "deadline", f"submission.legalDeadlineAt {sm['legalDeadlineAt']!r} is not deadlineAt {want!r}")
+        at, made = parse_utc(sm["submittedAt"]), parse_utc(pr["attestedAt"])
+        if at < aw.replace(microsecond=0) or made < at:
+            _r(reasons, "rule4", "submittedAt is earlier than awareAt, or attestedAt than submittedAt (v0.3 §2)")
+        for i, e in enumerate(pr.get("submissionEvidence", [])):
+            gen = _token_time(e)
+            if not (at - CLOCK_SKEW).timestamp() <= gen <= (made + CLOCK_SKEW).timestamp():
+                _r(reasons, "evidence_time", f"submissionEvidence[{i}]: time-stamped at {_gen_z(gen)}, submitted {sm['submittedAt']}, "
+                                             f"attested {pr['attestedAt']}")
+
+
+def _token_time(e: Dict[str, str]) -> float:
+    return gen_time_seconds(rfc3161_tstinfo(base64.b64decode(e["rfc3161"]))[2])
+
+
+def _gen_z(gen: float) -> str:
+    return z(datetime.fromtimestamp(gen, timezone.utc))
+
+
+def _check_evidence_form(ev: Any, reasons: List[Dict[str, str]]) -> None:
+    """v0.3 §2: the entries, their tokens read (imprint; the signature is rule 8)"""
+    if type(ev) is not list:
+        _r(reasons, "predicate_type_error", "submissionEvidence: a list expected (omit the key when there is none)")
+        return
+    if not 1 <= len(ev) <= MAX_EVIDENCE:
+        _r(reasons, "predicate_rule", f"submissionEvidence: 1 to {MAX_EVIDENCE} entries, got {len(ev)}")
+        return
+    for i, e in enumerate(ev):
+        where = f"submissionEvidence[{i}]"
+        if not isinstance(e, dict):
+            _r(reasons, "predicate_type_error", f"{where}: an object expected")
+            continue
+        if not _closed(e, _EVIDENCE_KEYS, where, reasons):
+            continue
+        n0 = len(reasons)
+        for k in sorted(_EVIDENCE_KEYS):
+            if type(e[k]) is not str or (k in ("sha256", "sha3_256") and not _HEX64.fullmatch(e[k])):
+                _r(reasons, "predicate_type_error", f"{where}.{k}: {'64 lower-case hex' if k.startswith('sha') else 'a string'} expected")
+        if type(e["kind"]) is str and e["kind"] not in EVIDENCE_KINDS:
+            _r(reasons, "predicate_enum", f"{where}.kind: {e['kind'][:40]!r} is not one of {list(EVIDENCE_KINDS)}")
+        if len(reasons) > n0:
+            continue
+        try:
+            if len(e["rfc3161"]) > MAX_TOKEN_CHARS:
+                raise ValueError(f"longer than {MAX_TOKEN_CHARS} characters")
+            alg, hashed, _gen = rfc3161_tstinfo(decode_token(e["rfc3161"]))
+            if (alg, hashed.hex()) != (OID_SHA256, e["sha256"]):
+                raise ValueError("it does not stamp the sha256 of the file")
+        except (IndexError, ValueError) as x:      # TokenRefused is a ValueError
+            _r(reasons, "evidence_token", f"{where}.rfc3161: {x}")
+    if len({json.dumps(e.get("sha256")) for e in ev if isinstance(e, dict)}) != len(ev):
+        _r(reasons, "predicate_rule", "submissionEvidence: the same file twice")
 
 
 def _check_ids(ids: Any, reasons: List[Dict[str, str]]) -> None:
@@ -499,7 +634,9 @@ def _same(a: Any, b: Any) -> bool:
 
 
 def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optional[str] = None,
-                    ledger_path: Optional[str] = None) -> Dict[str, Any]:
+                    ledger_path: Optional[str] = None, evidence_paths: Optional[List[str]] = None,
+                    tsa_certs: Optional[List[str]] = None) -> Dict[str, Any]:
+    from .sigstore_bundle import is_bundle, read_bundle
     from .signing import WEAK_ED25519_KEYS, ed25519_verify, weak_ed25519_key
     reasons: List[Dict[str, str]] = []
     # predicate_type: the statement's own declaration once its payload has been read after a trusted signature, else
@@ -520,6 +657,13 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
     if not isinstance(env, dict):
         _r(reasons, "envelope_malformed", "the envelope is not a JSON object")
         return out
+    if is_bundle(env):       # spec/SIGSTORE_BUNDLE.md §3
+        inner, out["bundle"], why = read_bundle(env)
+        for code, detail in why:
+            _r(reasons, code, detail)
+        if inner is None:
+            return out
+        env = inner
     out["envelope_unrecognized"] = sorted(k for k in env if k not in ("payload", "payloadType", "signatures"))
     if type(env.get("payload")) is not str or type(env.get("payloadType")) is not str or type(env.get("signatures")) is not list:
         _r(reasons, "envelope_malformed", "payload and payloadType must be strings and signatures a list (DSSE envelope.md)")
@@ -643,18 +787,92 @@ def verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optio
     out["statement"] = "accepted"
     pr = st["predicate"]
     dg = st["subject"][0]["digest"]
-    if st["predicateType"] == TYPE_URI_V02:    # v0.2 §5; a v0.1 receipt gets neither key
+    if st["predicateType"] != TYPE_URI:    # v0.2 §5; a v0.1 receipt gets neither key
         cr = pr.get("caseReference")
         out["vulnerability_ids"] = {"declared": list(pr.get("vulnerabilityIds", [])), "notice": None,
                                     "result": "not_evaluated (the drop file did not pass its digest, schema or rule 2 "
                                               "checks)" if drop_path else NOT_CHECKED}
         out["case_reference"] = {"declared": cr, "result": NOT_CHECKABLE if cr is not None else "none declared"}
+    if "submission" in pr:
+        out["submission"] = {"declared": pr["submission"], "ledger": NOT_EVALUATED, "status_in_ledger": None}
+        out["scope"] += ("; the evidence is a time-stamped fingerprint of a file the manufacturer keeps: not a proof that ENISA or a "
+                         "CSIRT received anything")
     if drop_path:
         _check_drop(drop_path, pr, dg, out, reasons)
     if ledger_path:
         _check_ledger(ledger_path, pr, dg, out, reasons)
+        if "submission" in pr:
+            _check_rule6(ledger_path, pr, dg, out["submission"], reasons)
+    _check_evidence(pr.get("submissionEvidence", []), evidence_paths or [], tsa_certs or [], out, reasons)
     out["verified"] = not reasons
     return out
+
+
+def _check_rule6(ledger_path: str, pr: Dict[str, Any], dg: Dict[str, str], sub: Dict[str, Any], reasons: List[Dict[str, str]]) -> None:
+    """v0.3 §3 rule 6: the ledger entry the submission names (the chain itself is judged by rule 3)"""
+    from .srp_submission import KIND, check_record
+    n0, sm = len(reasons), pr["submission"]
+    try:
+        entries = list(Ledger(ledger_path).entries())
+        e = entries[sm["entryIndex"]] if sm["entryIndex"] < len(entries) else None
+        d = e["data"] if e is not None and isinstance(e.get("data"), dict) else {}
+        if e is None:
+            _r(reasons, "rule6", f"entryIndex {sm['entryIndex']}: the ledger has {len(entries)} entries")
+        elif d.get("kind") != KIND or d.get("event") != "submitted" or check_record(d):
+            _r(reasons, "rule6", f"entry {sm['entryIndex']} is not a submitted record: {(check_record(d) or [str(d.get('event'))])[0]}")
+        else:
+            differs = sorted(k for k, v in _submission_fields(e).items() if not _same(v, sm[k]))
+            if differs:
+                _r(reasons, "rule6", f"entry {sm['entryIndex']} says otherwise: {differs}")
+            if (d["notice"]["drop_sha3"], d["notice"]["entry_idx"]) != (dg["sha3_256"], pr["ledger"]["entryIndex"]):
+                _r(reasons, "rule6", f"entry {sm['entryIndex']} is the submission of another notice")
+            if (d["product_id"], d["product_version"]) != (pr["product"]["id"], pr["product"]["version"]):
+                _r(reasons, "rule6", f"entry {sm['entryIndex']} is of another product")
+            for x in entries:
+                y = x["data"] if isinstance(x.get("data"), dict) else {}
+                if (y.get("kind"), y.get("event"), y.get("notification_id")) == (KIND, "csirt_status", sm["notificationId"]) and \
+                        (y.get("product_id"), y.get("product_version")) == (d["product_id"], d["product_version"]) and not check_record(y):
+                    sub["status_in_ledger"] = y["status"]
+    except (OSError, ValueError, TypeError, RecursionError) as x:
+        _r(reasons, "rule6", f"ledger unreadable: {type(x).__name__}: {str(x)[:160]}")
+    sub["ledger"] = "PASS" if len(reasons) == n0 else "FAIL"
+
+
+def _check_evidence(ev: List[Dict[str, str]], paths: List[str], tsa_certs: List[str], out: Dict[str, Any],
+                    reasons: List[Dict[str, str]]) -> None:
+    """v0.3 §3 rules 7 and 8"""
+    if not ev:
+        if paths or tsa_certs:
+            _r(reasons, "evidence_absent", "--evidence / --tsa-cert: the statement carries no evidence of a submission")
+        return
+    rows = [{"kind": e["kind"], "sha256": e["sha256"], "time": _gen_z(_token_time(e)), "time_result": TIME_NOT_VERIFIED,
+             "file_result": "not compared"} for e in ev]
+    out["submission_evidence"] = rows
+    for p in paths:
+        try:
+            raw = read_regular(p, MAX_EVIDENCE_BYTES)
+        except OSError as x:
+            _r(reasons, "evidence_mismatch", f"{os.path.basename(p)!r} unreadable: {x}")
+            continue
+        got = (hashlib.sha256(raw).hexdigest(), hashlib.sha3_256(raw).hexdigest())
+        hit = [r for r, e in zip(rows, ev) if (e["sha256"], e["sha3_256"]) == got]
+        if hit:
+            hit[0]["file_result"] = "matched"
+        else:
+            _r(reasons, "evidence_mismatch", f"{os.path.basename(p)!r} is none of the files of the statement")
+    if not tsa_certs:
+        return
+    from .time_anchor import TimeAnchorNotRun, check_file_token
+    for i, (r, e) in enumerate(zip(rows, ev)):
+        try:
+            v = check_file_token(e["rfc3161"], e["sha256"], tsa_certs)
+        except TimeAnchorNotRun as x:
+            r["time_result"], out["assessed"] = "not checked here", False
+            _r(reasons, "not_checkable", f"submissionEvidence[{i}]: {x}")
+            continue
+        r["time_result"] = "verified" if v["ok"] else "FAIL"
+        if not v["ok"]:
+            _r(reasons, "evidence_timestamp", f"submissionEvidence[{i}]: {v['reason']}: {v['detail']}")
 
 
 def _type_read(payload: bytes) -> Optional[str]:

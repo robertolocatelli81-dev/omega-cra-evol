@@ -17,7 +17,7 @@ from __future__ import annotations
 # release with a changelog note). Everything else here is private. tests/test_api_surface.py keeps the list.
 __all__ = [
     "OID_SHA256", "OID_SHA3_256", "OID_SIGNED_DATA", "OID_TSTINFO", "OTS_MAGIC", "TS_SOURCES", "TokenRefused",
-    "check_token", "gen_time_seconds", "rfc3161_imprint", "rfc3161_tstinfo", "timestamp_token_der",
+    "check_token", "decode_token", "gen_time_seconds", "rfc3161_imprint", "rfc3161_tstinfo", "timestamp_token_der",
 ]
 
 import base64
@@ -194,6 +194,18 @@ def gen_time_seconds(gen: str) -> float:
         raise TokenRefused(f"TSTInfo genTime {gen[:40]!r} is not a calendar time") from None
     frac = gen[15:-1] if gen[14:15] == "." else ""
     return float(f"{secs}.{frac}" if frac else f"{secs}")
+
+
+def decode_token(token_b64: str) -> bytes:
+    """The bytes of a token in the one spelling RFC 4648 §4 gives them: standard alphabet, padded, the unused bits of the last
+    character zero (§3.5: base64.b64decode lets them be anything)."""
+    try:
+        raw = base64.b64decode(token_b64.encode("ascii"), validate=True)
+    except (binascii.Error, ValueError, UnicodeEncodeError):
+        raise TokenRefused("token_b64 is not standard base64") from None
+    if base64.b64encode(raw).decode("ascii") != token_b64:
+        raise TokenRefused("token_b64 is not the canonical base64 of its bytes (RFC 4648 §3.5: unused bits not zero)")
+    return raw
 
 
 def check_token(ts_source: str, token_b64: str, evidence_digest: str) -> None:

@@ -278,11 +278,13 @@ class TestCli(Base):
         c = ("--ledger", self.led, "--product", "acme", "--version", "1.0")
         s = ("--notification-id", NID, "--role", "manufacturer", "--csirt", "IT", "--csirt-basis", "main_establishment_decisions",
              "--platform-version", "1.6")
-        rc, out, err = cli("submission", "submitted", drop, *c, *s, "--at", "2026-12-02T09:00:00Z", "--strict")
+        rc, out, err = cli("submission", "submitted", drop, *c, *s, "--at", "2026-12-02T09:00:00Z", "--strict",
+                           "--portal-counter", "2026-12-04T09:00:00Z")
         self.assertEqual(rc, 1, err)
         r = json.loads(out)
         self.assertEqual((r["recorded"], [f["code"] for f in r["findings"]]), (1, ["late"]))
         self.assertEqual(r["submission"]["legal"]["next_deadline_utc"], "2026-12-04T08:00:00Z")
+        self.assertEqual(r["submission"]["portal_counter"]["shown_utc"], "2026-12-04T09:00:00Z")
         self.assertIn("not a receipt", r["scope"])
         rc, out, _ = cli("submission", "submitted", drop, *c, *s, "--at", "2026-12-02T09:00:00Z")
         self.assertEqual((rc, json.loads(out)["recorded"], json.loads(out)["reasons"][0]["code"]), (1, None, "already_submitted"))

@@ -38,6 +38,7 @@ applicability.update_available_until(issued_utc: str, support_period_end_utc: Op
 applicability.user_information(awareness_utc: str, users_informed_utc: Optional[str]=None) -> Dict[str, Any]
 applicability.years_after(event: datetime, years: int, reading: str) -> datetime
 art14_attest.AttestRefused: class(ValueError)
+art14_attest.EVIDENCE_KINDS: const
 art14_attest.ID_FIELDS: const
 art14_attest.ID_FORMS: const
 art14_attest.MAX_ENVELOPE_BYTES: const
@@ -51,15 +52,16 @@ art14_attest.STATEMENT_TYPE: const
 art14_attest.TYPE_OF: const
 art14_attest.TYPE_URI: const
 art14_attest.TYPE_URI_V02: const
+art14_attest.TYPE_URI_V03: const
 art14_attest.VERSIONS: const
 art14_attest.b64decode(s: Any) -> bytes
-art14_attest.build_statement(drop_path: str, ledger_path: str, product_id: Optional[str]=None, product_version: Optional[str]=None, attested_at: Optional[datetime]=None, filing: Optional[Dict[str, str]]=None, predicate: str='v0.1', case_reference: Optional[Dict[str, str]]=None) -> bytes
+art14_attest.build_statement(drop_path: str, ledger_path: str, product_id: Optional[str]=None, product_version: Optional[str]=None, attested_at: Optional[datetime]=None, filing: Optional[Dict[str, str]]=None, predicate: str='v0.1', case_reference: Optional[Dict[str, str]]=None, submission: Optional[str]=None, evidence: Optional[List[Tuple[str, str, str]]]=None) -> bytes
 art14_attest.check_statement(payload: bytes) -> Tuple[Optional[Dict[str, Any]], List[Dict[str, str]], List[str]]
 art14_attest.notice_identifiers(p: Dict[str, Any]) -> List[Dict[str, Any]]
 art14_attest.pae(payload_type: str, body: bytes) -> bytes
 art14_attest.reference_ok(s: Any) -> bool
 art14_attest.sign_envelope(payload: bytes, key: Tuple[Any, str], signer_id: str, payload_type: str=PAYLOAD_TYPE) -> Dict[str, Any]
-art14_attest.verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optional[str]=None, ledger_path: Optional[str]=None) -> Dict[str, Any]
+art14_attest.verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optional[str]=None, ledger_path: Optional[str]=None, evidence_paths: Optional[List[str]]=None, tsa_certs: Optional[List[str]]=None) -> Dict[str, Any]
 art14_attest.z(d: datetime) -> str
 canonical.MAX_DEPTH: const
 canonical.MAX_SAFE_INT: const
@@ -183,6 +185,7 @@ rfc3161_token.OTS_MAGIC: const
 rfc3161_token.TS_SOURCES: const
 rfc3161_token.TokenRefused: class(ValueError)
 rfc3161_token.check_token(ts_source: str, token_b64: str, evidence_digest: str) -> None
+rfc3161_token.decode_token(token_b64: str) -> bytes
 rfc3161_token.gen_time_seconds(gen: str) -> float
 rfc3161_token.rfc3161_imprint(der: bytes) -> Tuple[str, bytes]
 rfc3161_token.rfc3161_tstinfo(der: bytes) -> Tuple[str, bytes, str]
@@ -286,6 +289,10 @@ signing.verify_pack_signature(pack_path: str, trust_store: Optional[Dict[str, st
 signing.verify_tip(tip: Dict[str, Any], trusted_pubkey_hex: str, entries: int, ledger_id: str, tip_sha256: str) -> Dict[str, Any]
 signing.weak_ed25519_key(pub_hex: str) -> bool
 signing.write_tip(out: str, key: Tuple[Any, str], entries: int, ledger_id: str, tip_sha256: str, ts: Optional[str]=None) -> Dict[str, Any]
+sigstore_bundle.MEDIA_TYPE: const
+sigstore_bundle.is_bundle(doc: Dict[str, Any]) -> bool
+sigstore_bundle.read_bundle(doc: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str, Any], List[Tuple[str, str]]]
+sigstore_bundle.write_bundle(envelope: Dict[str, Any], public_key_hex: str) -> Dict[str, Any]
 srp_notice.ALL_STAGES: const
 srp_notice.COMMON_FIELDS: const
 srp_notice.CONVERSIONS: const
@@ -345,6 +352,7 @@ srp_submission.platform_unavailable(lk: EvidenceLocker, from_utc: str, to_utc: O
 srp_submission.submitted(lk: EvidenceLocker, drop_path: str, notification_id: str, submitted_utc: str, role: str, csirt: str, csirt_basis: str, platform_version: Optional[str]=None, portal_counter: Optional[str]=None) -> Dict[str, Any]
 time_anchor.REASONS: const
 time_anchor.TimeAnchorNotRun: class(OSError)
+time_anchor.check_file_token(token_b64: str, sha256: str, tsa_certs: Sequence[Union[str, bytes]], timeout: float=30.0) -> Dict[str, Any]
 time_anchor.make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str, bytes]], timeout: float=30.0) -> Callable[[Dict[str, Any]], bool]
 verify_pack.ENTRY_KEYS: const
 verify_pack.EXTERNAL_FORMATS: const

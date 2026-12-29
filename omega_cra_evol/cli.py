@@ -63,7 +63,7 @@ _AWS_KEY_ID = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
 _ECHOED = ("--pack-sha3", "--log-pubkey", "--sealer-pubkey", "--token-b64", "--product", "--version", "--id", "--signer-id",
            "--component", "--srp-reference", "--filed-at", "--filed-by", "--source-version", "--divergence-reason",
            "--shorter-use-reason", "--case-reference", "--aws-kms-key-id", "--aws-region", "--installed",
-           "--notification-id", "--request-ref", "--platform-version")   # values to the next option
+           "--notification-id", "--request-ref", "--platform-version", "--submission")   # values to the next option
 
 
 def _set_argv(argv: List[str]) -> None:
@@ -549,7 +549,7 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--strict", action="store_true", help="exit 1 when the notice disagrees with the ledger (ledger_consistency findings: no vulnerability record for its id, deadline already passed, another product version, component not in the recorded SBOM); default: findings are printed, the exit code does not change")
     s = sub.add_parser("check-notice", help="re-check a notice drop file under the glossary it records (and, with --ledger, against its ledger record)")
     s.add_argument("drop", help="the drop file written by `cra notice`"); s.add_argument("--ledger", help="the ledger the notice was recorded in")
-    s = sub.add_parser("submission", help="record what a person did and read on ENISA's portal: a submission, an outage, a request of the CSIRT, a status (spec/SRP_SUBMISSION.md)")
+    s = sub.add_parser("submission", allow_abbrev=False, help="record what a person did and read on ENISA's portal: a submission, an outage, a request of the CSIRT, a status (spec/SRP_SUBMISSION.md)")
     ssub = s.add_subparsers(dest="event", required=True)
     s = ssub.add_parser("submitted", allow_abbrev=False, help="one stage of a notice was submitted on the portal",
                         description="Records the submission next to the notice, with the deadline of the law (Art. 14: 72 hours from awareness for the "
@@ -618,7 +618,7 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--tsa-cert", action="append", metavar="PEM", help="pin a TSA certificate (or a CA above it): every record's RFC 3161 token is verified against it")
     s.add_argument("--sealer-pubkey", action="append", metavar="HEX", help="pin the public key of the first record (who sealed), Ed25519 or composite; repeatable")
     s.add_argument("--at", help="the instant the algorithm policy is evaluated at (ISO-8601 with zone; default: now)")
-    s = sub.add_parser("attest", help="sign an in-toto statement (predicate art14-filing v0.2 or v0.1, DSSE, Ed25519) about a notice drop file and its ledger entry",
+    s = sub.add_parser("attest", help="sign an in-toto statement (predicate art14-filing v0.1 to v0.3, DSSE, Ed25519) about a notice drop file and its ledger entry",
                        description="Writes a DSSE envelope (payloadType application/vnd.in-toto+json) whose Statement names the drop file's "
                        "bytes (sha256 and sha3_256) and states its stage, glossary, completeness, awareness instant, filing as declared, "
                        "source and ledger entry (spec/art14-filing/v0.1/README.md); v0.2, the default, adds the notice's CVE / EUVD "
@@ -634,8 +634,11 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--srp-reference", help="cra-srp/2 only, with --filed-at: the SRP reference of the filing, declared")
     s.add_argument("--filed-at", help="cra-srp/2 only: the instant the notice was filed on the SRP, declared (RFC 3339 with zone)")
     s.add_argument("--filed-by", help="cra-srp/2 only, with --filed-at: who filed it, declared")
-    s.add_argument("--predicate", choices=("v0.2", "v0.1"), default="v0.2",
-                   help="v0.2 (default): with the notice's CVE / EUVD identifiers (vulnerabilityIds) and --case-reference; v0.1: "
+    s.add_argument("--submission", metavar="NOTIFICATION_ID", help="v0.3: the submission recorded for this notice (`cra submission submitted`) under this Notification ID goes in the statement (spec/art14-filing/v0.3)")
+    s.add_argument("--evidence", nargs=3, action="append", metavar=("KIND", "FILE", "TOKEN"), help="v0.3, with --submission: a screenshot, email or pdf you kept, by its fingerprint only, and the RFC 3161 token over its SHA-256 (repeatable). It does not prove that ENISA received anything; the file is not copied anywhere")
+    s.add_argument("--format", choices=("dsse", "sigstore-bundle"), default="dsse", help="dsse (default): the bare envelope; sigstore-bundle: the same envelope as cosign 3 reads it, with no entry in a public log (spec/SIGSTORE_BUNDLE.md)")
+    s.add_argument("--predicate", choices=("v0.3", "v0.2", "v0.1"),
+                   help="v0.3: default with --submission; v0.2 (default without): with the notice's CVE / EUVD identifiers (vulnerabilityIds) and --case-reference; v0.1: "
                         "the v0.1 format of cra-evidence 0.8.0, no identifiers (for a verifier of 0.8.0, or to say nothing about them)")
     s.add_argument("--case-reference", nargs=2, metavar=("ISSUER", "ID"), action="append",
                    help="v0.2: the reference ISSUER (a CSIRT, a CNA, the manufacturer…) gave to the case; declared, never checkable")
@@ -643,7 +646,7 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--aws-kms-key-id", help="KMS key id/ARN (key spec ECC_NIST_EDWARDS25519)")
     s.add_argument("--aws-region"); s.add_argument("--aws-creds-file", help="KEY=VALUE file with AWS_ACCESS_KEY_ID / AWS_SECRET_ACCESS_KEY [/ AWS_SESSION_TOKEN]")
     s.add_argument("--out", required=True, help="the envelope file to write (e.g. notice.intoto.json)")
-    s = sub.add_parser("verify-attestation", help="verify an art14-filing v0.1 or v0.2 DSSE envelope against a trust store (and, if given, the drop file and the ledger)",
+    s = sub.add_parser("verify-attestation", help="verify an art14-filing DSSE envelope, bare or in a Sigstore bundle, against a trust store (and, if given, the drop file and the ledger)",
                        description="Exit 0: a signature verifies with a trusted key, the statement and its closed predicate are accepted, and "
                        "every check that could be run passed; 1: refused or not verified (reasons in the receipt); 2: usage (e.g. an "
                        "unreadable trust store). Without --drop the subject's bytes are not compared (drop: not_evaluated); without "
@@ -653,6 +656,8 @@ def _main(argv: List[str] = None) -> int:
                        "equal the notice's (rule 5); without it they are listed as declared, not checked.")
     s.add_argument("envelope"); s.add_argument("--trust-store", required=True, help="JSON {signer_id: public_key_hex}")
     s.add_argument("--drop", help="the drop file the statement names"); s.add_argument("--ledger", help="the ledger the notice was recorded in")
+    s.add_argument("--evidence", action="append", metavar="FILE", help="v0.3: a file whose fingerprint the statement must carry (repeatable)")
+    s.add_argument("--tsa-cert", action="append", metavar="PEM", help="v0.3: pin a TSA certificate (or a CA above it): the time-stamp of every piece of evidence is verified against it; without it the time is not verified, and the receipt says so")
     s = sub.add_parser("verify", help="verify a pack offline (exit 0 only if authenticity is not FAIL)"); s.add_argument("pack")
     s.add_argument("--ledger"); s.add_argument("--trust-store", help="JSON {signer_id: public_key_hex}")
     s.add_argument("--log-pubkey", help="trusted public key (hex) of the ledger's signed tip: detects a truncated tail")
@@ -828,6 +833,12 @@ def _main(argv: List[str] = None) -> int:
             if a.filed_at is None:
                 p.error("attest: --srp-reference / --filed-by need --filed-at")
             fil = {"srp_reference": a.srp_reference or "", "filed_at": a.filed_at, "filed_by": a.filed_by or ""}
+        if fil is not None and a.submission is not None:
+            p.error("attest: --filed-at says what --submission says: give one")
+        if a.evidence is not None and a.submission is None:
+            p.error("attest: --evidence needs --submission")
+        if a.predicate is not None and (a.predicate == "v0.3") != (a.submission is not None):
+            p.error("attest: --predicate v0.3 and --submission go together")
         if a.aws_kms_key_id:
             from .kms import KMSSigner, load_creds_file
             if not a.aws_region:
@@ -845,11 +856,15 @@ def _main(argv: List[str] = None) -> int:
             if a.case_reference is not None and len(a.case_reference) > 1:
                 p.error("attest: --case-reference given more than once (a statement carries one case reference)")
             cref = None if a.case_reference is None else {"issuer": a.case_reference[0][0], "id": a.case_reference[0][1]}
-            payload = build_statement(a.drop, a.ledger, a.product, a.version, filing=fil, predicate=a.predicate,
-                                      case_reference=cref)
+            payload = build_statement(a.drop, a.ledger, a.product, a.version, filing=fil,
+                                      predicate=a.predicate or ("v0.2" if a.submission is None else "v0.3"), case_reference=cref,
+                                      submission=a.submission, evidence=a.evidence)
         except (AttestRefused, ValueError, OSError) as e:
             _p({"attested": False, "reasons": [str(e)[:400]]}); return 1
         env = sign_envelope(payload, key, a.signer_id)
+        if a.format == "sigstore-bundle":
+            from .sigstore_bundle import write_bundle
+            env = write_bundle(env, key[1])
         write_file(a.out, json.dumps(env, indent=1, sort_keys=True))   # whole or OutputNotWritten (74)
         _p({"attested": True, "out": a.out, "keyid": a.signer_id, "public_key_hex": key[1],
             "payload_sha256": hashlib.sha256(payload).hexdigest()}); return 0
@@ -860,7 +875,13 @@ def _main(argv: List[str] = None) -> int:
             ts = load_trust_store(read_regular(a.trust_store).decode("utf-8"))
         except (OSError, ValueError, UnicodeDecodeError) as e:
             _say(f"trust store unreadable: {e}\n"); return 2
-        r = verify_envelope(a.envelope, ts, a.drop, a.ledger); _p(r)
+        if a.tsa_cert is not None:
+            from .time_anchor import _pins_pem
+            try:
+                _pins_pem(a.tsa_cert)
+            except (ValueError, OSError) as e:
+                p.error(f"verify-attestation --tsa-cert: {e}")
+        r = verify_envelope(a.envelope, ts, a.drop, a.ledger, a.evidence, a.tsa_cert); _p(r)
         return 0 if r["verified"] else 1
     if a.cmd == "pack":
         lk = _locker(a); pk = lk.evidence_pack(a.out); _p({"pack": a.out, "pack_sha3": pk["pack_sha3"], "verification": pk["verification"]})

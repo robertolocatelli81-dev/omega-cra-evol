@@ -15,7 +15,7 @@ openssl that is absent or cannot run is not a refusal: TimeAnchorNotRun is raise
 from __future__ import annotations
 
 # The names other code may import from this module (provisional tier of API.md). tests/test_api_surface keeps the list.
-__all__ = ["REASONS", "TimeAnchorNotRun", "make_timestamp_trust_fn"]
+__all__ = ["REASONS", "TimeAnchorNotRun", "check_file_token", "make_timestamp_trust_fn"]
 
 import base64
 import binascii
@@ -34,7 +34,7 @@ from ._nucleo.openssl import (LOOSE, admitted_certificates, path_key_problem, to
 from ._nucleo.programs import which_absolute
 from .kms import _SECRET_ENV
 from .longterm import ANCHOR, LongTermEvidence, _canon
-from .rfc3161_token import (OID_SHA256, OID_SHA3_256, TokenRefused, _children, _oid, gen_time_seconds,
+from .rfc3161_token import (OID_SHA256, OID_SHA3_256, TokenRefused, _children, _oid, decode_token, gen_time_seconds,
                             rfc3161_tstinfo, timestamp_token_der)
 
 REASONS = ("record_not_in_chain", "ts_source_not_rfc3161", "digest_only_binding", "anchor_unknown", "unknown_field",
@@ -853,3 +853,24 @@ def make_timestamp_trust_fn(lte: LongTermEvidence, tsa_certs: Sequence[Union[str
 
     setattr(fn, "log", log)   # the closed reason of every answer, in order
     return fn
+
+
+class _FileToken(LongTermEvidence):
+    """a chain of one record whose token stamps the SHA-256 of a file, not an anchor imprint"""
+    def anchor_imprint_bytes(self, index: int, own: Dict[str, Any], tsa_hash: str) -> bytes:
+        return bytes.fromhex(self.evidence_digest) if tsa_hash == "sha256" else b""
+
+
+def check_file_token(token_b64: str, sha256: str, tsa_certs: Sequence[Union[str, bytes]], timeout: float = 30.0) -> Dict[str, Any]:
+    """spec/TIME_ANCHOR.md §5 for a token over the SHA-256 of a file (art14-filing v0.3 rule 8): {"ok", "reason", "detail"}.
+    TimeAnchorNotRun when openssl cannot answer here."""
+    try:
+        t = repr(gen_time_seconds(rfc3161_tstinfo(decode_token(token_b64))[2]))
+    except (TokenRefused, IndexError, ValueError) as e:
+        return {"ok": False, "reason": "token_malformed", "detail": str(e)[:200]}
+    rec = {"ts_source": "rfc3161", "anchor": ANCHOR, "token_b64": token_b64, "t": t,
+           "token_sha3": hashlib.sha3_256(token_b64.encode("ascii")).hexdigest()}
+    fn = make_timestamp_trust_fn(_FileToken(evidence_digest=sha256, records=[rec]), tsa_certs, timeout)
+    fn(rec)
+    out: Dict[str, Any] = getattr(fn, "log")[-1]
+    return out
