@@ -19,10 +19,11 @@ class Drift(unittest.TestCase):
         self.acts = {k: list(v) for k, v in ls.CELLAR.items()}
         self.acts["work_cites_work"] = ["32024R2981"]
         self.pages = {name: LINES[name] % was for name, (_, _, was) in ls.PAGES.items()}
-        self.asked, self.waits = [], []
+        self.asked, self.events = [], []
 
     def get(self, url):
         self.asked.append(url)
+        self.events.append(url)
         if url.startswith(ls.SPARQL):
             self.assertIn("32024R2847", parse_qs(urlparse(url).query)["query"][0])
             body = self.acts
@@ -36,12 +37,13 @@ class Drift(unittest.TestCase):
 
     def run_check(self):
         out = io.StringIO()
-        return ls.check(self.get, out, self.waits.append), out.getvalue()
+        return ls.check(self.get, out, lambda s: self.events.append(None) if s == 10 else self.fail(s)), out.getvalue()
 
     def test_as_recorded(self):
         rc, out = self.run_check()
         self.assertEqual(rc, 0, out)
-        self.assertEqual(self.waits, [ls.CRAWL_DELAY] * 2, "ENISA asks for 10 seconds between two pages")
+        self.assertIn("0 moved, 0 not read", out)
+        self.assertEqual([i for i, e in enumerate(self.events) if e is None], [2, 4], "10 seconds between two pages of ENISA, no other wait")
 
     def test_an_act_that_comes_or_goes(self):
         for rel, new in (("resource_legal_corrects_resource_legal", "32024R2847R(09)"), ("resource_legal_repeals_resource_legal", "32030R0001")):
@@ -55,7 +57,8 @@ class Drift(unittest.TestCase):
         self.acts["resource_legal_amends_resource_legal"] = []
         rc, out = self.run_check()
         self.assertEqual(rc, 1)
-        self.assertIn("no longer there ['32025R0327']", out)
+        self.assertIn("MOVED resource_legal_amends_resource_legal: 0 acts, no longer there ['32025R0327']", out)
+        self.assertIn("1 moved, 0 not read", out)
 
     def test_a_citation_is_not_a_change(self):
         self.acts["work_cites_work"].append("52027PC0001")
@@ -75,6 +78,7 @@ class Drift(unittest.TestCase):
             self.setUp()
             self.pages["SRP FAQ"] = bad
             self.assertEqual(self.run_check()[0], 2, bad)
+            self.assertIn("0 moved, 1 not read", self.run_check()[1])
             self.pages["SRP version"] = LINES["SRP version"] % "2.0"
             self.assertEqual(self.run_check()[0], 1, bad)
         for bad in ("<html>", "{}", "[]", '{"results": {"bindings": []}}', '{"results": {"bindings": [{}]}}'):

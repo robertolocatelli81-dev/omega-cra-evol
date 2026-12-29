@@ -272,6 +272,63 @@ class TestReading(Base):
         self.assertIn("cra_srp_submission", RECORD_KINDS)
 
 
+class TestAmongOthers(Base):
+    """what a rule must not take for another record, and what it must take (29/12/2026, from mutants that survived)"""
+    def test_the_right_notice_and_the_right_request(self):
+        from omega_cra_evol.srp_submission import csirt_status, information_provided, information_request
+        self.notice()
+        r = self.submit(self.notice(generated="2026-12-01T09:20:00+00:00"))
+        self.assertEqual(r["submission"]["notice"]["entry_idx"], 1)
+        information_request(self.lk, NID, "R1", NT)
+        information_request(self.lk, NID, "R2", FR)
+        self.refused("unknown_request", information_provided, self.lk, NID, "R3", FR)
+        information_provided(self.lk, NID, "R1", NT)        # the same instant is not earlier
+        self.refused("order", information_provided, self.lk, NID, "R2", NT)
+        information_provided(self.lk, NID, "R2", FR)
+        self.refused("form", csirt_status, self.lk, "", "valid", FR)
+        csirt_status(self.lk, NID, "valid", EW)
+
+    def test_intermediate_reports(self):
+        self.submit(self.notice())
+        one, two = self.notice("intermediate"), self.notice("intermediate", generated="2026-12-01T09:30:00+00:00")
+        self.submit(one, NT)
+        self.submit(two, NT)                                # more than one is allowed: Art. 14(6)
+        self.refused("already_submitted", self.submit, two, FR)
+        self.submit(self.notice("notification"), NT)
+
+    def test_a_valid_status_does_not_reopen(self):
+        from omega_cra_evol.srp_submission import csirt_status
+        drop = self.notice()
+        self.submit(drop)
+        csirt_status(self.lk, NID, "valid", FR)
+        self.refused("already_submitted", self.submit, drop, NT, "NEW")
+
+    def test_a_counter_shown_by_an_unread_version(self):
+        r = self.submit(self.notice(), platform_version="9.9", portal_counter="2026-12-03T10:00:00Z")
+        self.assertEqual((self.codes(r), r["submission"]["portal_counter"]["computed_utc"]), ([], None))
+        self.assertEqual(r["submission"]["portal_counter"]["legal_minus_portal_seconds"], 22 * 3600)
+        r = self.submit(self.notice(), AWARE, "SAME-INSTANT")
+        self.assertIs(r["submission"]["legal"]["late"], False)
+        self.refused("form", self.submit, self.notice(), "2026-12-01T10:00:00.5Z", "FRACTION")
+
+    def test_a_record_out_of_form_refuses_the_ledger(self):
+        from omega_cra_evol.srp_submission import check_record
+        self.submit(self.notice())
+        good = list(self.lk.ledger.entries())[1]["data"]
+        for change in (lambda d: d["notice"].update(entry_idx=-1),
+                       lambda d: d.update(submitted_utc="2026-02-30T00:00:00Z"), lambda d: d.update(submitted_utc="2026-12-01T10:00:00.0Z"),
+                       lambda d: d["legal"].update(notification_submitted_utc=AWARE)):
+            d = copy.deepcopy(good)
+            change(d)
+            d = TestReading.seal(d)
+            self.assertTrue(check_record(d))
+            self.assertNotIn("record_sha3", " ".join(check_record(d)))
+        for v in (None, [], "x", 7):
+            self.assertEqual(check_record(v), ["record: not a JSON object"])
+        self.lk.ledger.append(d)
+        self.refused("ledger_record", self.submit, self.notice(), nid="NEW")
+
+
 class TestCli(Base):
     def test_events_exit_codes_and_strict(self):
         drop = self.notice()

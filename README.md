@@ -20,7 +20,7 @@ Single Reporting Platform (SRP):
 
 The technical documentation stays at the disposal of market surveillance authorities for **at least 10 years** after
 the product is placed on the market, or for the support period if longer (Art. 13(13)). Sources and re-reading dates:
-[`spec/LEGAL_BASIS.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/spec/LEGAL_BASIS.md).
+[`spec/LEGAL_BASIS.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/LEGAL_BASIS.md).
 
 The SRP is a web portal. What was notified, under which ENISA field glossary, how complete, when the clock started and
 when it was filed lives in the firm's own tools — and may have to be shown, years later, to someone who does not run them.
@@ -101,25 +101,50 @@ some, and the statement is refused (`vulnerability_ids`). `--predicate v0.1` wri
 which says nothing about identifiers.
 `cra schema --stream vulnerability --template early_warning` prints a fillable template of a stage.
 
+## After the submission
+
+A person submits the notice on ENISA's portal. What the portal then shows is written down beside the notice, and signed with it. Continuing
+the example (`shot.png`: a screenshot you took; `tsa.pem`: the CA of the time-stamping authority you use):
+
+```bash
+DROP=$(ls native_drop/vulnerability_early_warning_*.json)
+cra submission submitted "$DROP" --ledger cra.ledger.jsonl --product acme-d1 --version 1.0.7 --notification-id ID-SHOWN-BY-THE-PORTAL \
+    --at 2026-11-12T10:00:00Z --role manufacturer --csirt IT --csirt-basis main_establishment_decisions --platform-version 1.6
+openssl ts -query -data shot.png -sha256 -cert -out shot.tsq      # send shot.tsq to your time-stamping authority: it gives shot.tsr
+cra attest "$DROP" --ledger cra.ledger.jsonl --key psirt.key --signer-id acme-psirt --submission ID-SHOWN-BY-THE-PORTAL \
+    --evidence screenshot shot.png shot.tsr --format sigstore-bundle --out ew.sigstore.json
+cra verify-attestation ew.sigstore.json --trust-store trust.json --drop "$DROP" --ledger cra.ledger.jsonl --evidence shot.png --tsa-cert tsa.pem
+```
+
+- **Two clocks, kept apart.** The law counts 72 hours from awareness (Art. 14(2)(b), 14(4)(b)); the portal shows 48 hours from the early
+  warning (ENISA's FAQ, question 26, read on 29/12/2026). The record has both; `late` looks at the law only.
+- **The evidence does not prove that ENISA or a CSIRT received anything.** It proves that a file with that fingerprint existed at the time of its
+  RFC 3161 token, and that you tie it to this submission. Without `--tsa-cert` the time is reported as not verified.
+- **The file never enters the ledger or the statement**, only its SHA-256 and SHA3-256: a screenshot or an e-mail carries personal data and details of the vulnerability.
+- **No public log.** The bundle is the one `cosign verify-blob-attestation --bundle` reads, without an entry in a transparency log, and no log is ever contacted.
+
 ## Proofs
 
-- **Specification before code:** the attestation format is [`spec/art14-filing/v0.1/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/spec/art14-filing/v0.1/README.md)
+- **Specification before code:** the attestation format is [`spec/art14-filing/v0.1/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/art14-filing/v0.1/README.md)
   (in-toto Statement v1 in a DSSE envelope, Ed25519, closed predicate) and its delta
-  [`v0.2`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/spec/art14-filing/v0.2/README.md) (vulnerability identifiers, case reference); the notice rules and the sbomify mapping are in
-  [`spec/SRP_FIELDS.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/spec/SRP_FIELDS.md); the receipt of `cra verify` in [`spec/RECEIPT.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/spec/RECEIPT.md).
-- **Attestation vectors:** [`spec/art14-filing/v0.1/vectors/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/tree/v0.17.0/spec/art14-filing/v0.1/vectors/) — 52 envelopes —
-  and [`v0.2/vectors/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/tree/v0.17.0/spec/art14-filing/v0.2/vectors/) — 53, with real CVE / EUVD identifiers in synthetic notices;
+  [`v0.2`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/art14-filing/v0.2/README.md) (vulnerability identifiers, case reference) and
+  [`v0.3`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/art14-filing/v0.3/README.md) (the submission and its evidence); the record of a submission is in
+  [`spec/SRP_SUBMISSION.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/SRP_SUBMISSION.md), the Sigstore bundle in [`spec/SIGSTORE_BUNDLE.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/SIGSTORE_BUNDLE.md); the notice rules and the sbomify mapping are in
+  [`spec/SRP_FIELDS.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/SRP_FIELDS.md); the receipt of `cra verify` in [`spec/RECEIPT.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/RECEIPT.md).
+- **Attestation vectors:** [`spec/art14-filing/v0.1/vectors/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/tree/v0.18.0/spec/art14-filing/v0.1/vectors/) — 52 envelopes —
+  and [`v0.2/vectors/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/tree/v0.18.0/spec/art14-filing/v0.2/vectors/) — 53, with real CVE / EUVD identifiers in synthetic notices;
   each `manifest.json` gives every envelope's expected exit code and exact set of reason codes, for any other
   implementation to run.
-- **Verifiers in other languages, by the same author:** [`verifiers/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/verifiers/README.md) re-implements `cra verify`
+- **Verifiers in other languages, by the same author:** [`verifiers/`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/verifiers/README.md) re-implements `cra verify`
   in JavaScript (Node, no dependencies), Go (standard library) and Rust; `verifiers/differential.py` builds intact and
   tampered packs and requires the same verdict and the same failing layers from all of them. The ledger also follows
   the profile of cryptovalid's verifiers (same author).
-- **CI** ([`.github/workflows/ci.yml`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/.github/workflows/ci.yml)): the whole suite on Linux, macOS and Windows
+- **CI** ([`.github/workflows/ci.yml`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/.github/workflows/ci.yml)): the whole suite on Linux, macOS and Windows
   with Python 3.9 to 3.14, each with the signing and schema extras, with cryptography only and with no optional
   dependency; the differential oracle across Python, JS, Go and Rust on the three systems; the
-  official CycloneDX CLI and SPDX tools on the SBOM fixtures; gitleaks on the whole history. A weekly workflow
-  re-reads ENISA's SRP glossary page and fails on any difference from the vendored snapshot.
+  official CycloneDX CLI and SPDX tools on the SBOM fixtures; gitleaks on the whole history. Weekly workflows
+  re-read ENISA's SRP glossary page and fail on any difference from the vendored snapshot, and ask the EU Publications Office for new acts
+  that amend, correct or propose to amend the Regulation.
 - **Attested container image and GitHub Action:** below, under Install.
 - **Archived:** Zenodo concept DOI [10.5281/zenodo.24172960](https://doi.org/10.5281/zenodo.24172960) (resolves to the
   latest version); `CITATION.cff`.
@@ -166,7 +191,7 @@ other 18 SBOMs are not listed in the repository.
 ## Install
 
 ```
-pip install omega-cra-evol==0.17.0   # PyPI: the wheel attached to the GitHub Release (also https://robertolocatelli81-dev.github.io/pypi/)
+pip install omega-cra-evol==0.18.0   # PyPI: the wheel attached to the GitHub Release (also https://robertolocatelli81-dev.github.io/pypi/)
 pip install ".[sign]"    # from a checkout; no runtime dependency, [sign] adds Ed25519 signatures / signed tips / seals
 pip install ".[schema]"  # checks an ingested CycloneDX or SPDX document against the official schema of its version
 ```
@@ -195,17 +220,17 @@ The command is `cra` (also installed as `omega-cra-evol`, the name `pipx run` an
 Container image (Linux x86_64, `[sign]` included, and `[schema]` in the images of the releases after 0.10.0; build provenance attested by the release workflow):
 
 ```
-gh attestation verify oci://ghcr.io/robertolocatelli81-dev/omega-cra-evol:0.17.0 --repo robertolocatelli81-dev/omega-cra-evol \
-  --cert-identity https://github.com/robertolocatelli81-dev/omega-cra-evol/.github/workflows/container.yml@refs/tags/v0.17.0 \
-  --source-ref refs/tags/v0.17.0 --deny-self-hosted-runners
-docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/robertolocatelli81-dev/omega-cra-evol:0.17.0 verify pack.json --ledger cra.ledger.jsonl
+gh attestation verify oci://ghcr.io/robertolocatelli81-dev/omega-cra-evol:0.18.0 --repo robertolocatelli81-dev/omega-cra-evol \
+  --cert-identity https://github.com/robertolocatelli81-dev/omega-cra-evol/.github/workflows/container.yml@refs/tags/v0.18.0 \
+  --source-ref refs/tags/v0.18.0 --deny-self-hosted-runners
+docker run --rm --user "$(id -u):$(id -g)" -v "$PWD:/work" ghcr.io/robertolocatelli81-dev/omega-cra-evol:0.18.0 verify pack.json --ledger cra.ledger.jsonl
 ```
 
 GitHub Action (verifies the provenance of the image digest it pulled, then runs `cra` in the workspace, without
 network by default):
 
 ```yaml
-- uses: robertolocatelli81-dev/omega-cra-evol@v0.17.0
+- uses: robertolocatelli81-dev/omega-cra-evol@v0.18.0
   with:
     args: verify dist/pack.json --ledger evidence/cra.ledger.jsonl --trust-store evidence/trust.json
 ```
@@ -221,7 +246,8 @@ network by default):
 | `cra notice --stage STAGE --fields F --drop D [--strict]` | builds the notice payload, lists missing required fields, records it; says where it disagrees with the ledger (no vulnerability record for its CVE, deadline already passed, component not in the recorded SBOM); never submits it |
 | `cra import sbomify --report R --filing F …` | imports the notices recorded in sbomify, documents kept byte for byte |
 | `cra check-notice DROP [--ledger L]` | re-checks a notice under the glossary it records |
-| `cra attest DROP` / `cra verify-attestation ENV` | signs / verifies the `art14-filing` attestation of a notice: v0.2 (default: with its CVE / EUVD identifiers and an optional case reference) or v0.1 |
+| `cra submission submitted DROP …` | records a submission to ENISA's portal: Notification ID, CSIRT and why, role, version of the portal, the deadline of the law and the counter of the portal; also `platform-unavailable`, `information-request`, `information-provided`, `csirt-status` |
+| `cra attest DROP` / `cra verify-attestation ENV` | signs / verifies the `art14-filing` attestation of a notice: v0.2 (default: with its CVE / EUVD identifiers and an optional case reference), v0.3 with `--submission` (and `--evidence`), or v0.1; `--format sigstore-bundle` for a bundle cosign 3 reads |
 | `cra pack`, `cra sign`, `cra seal`, `cra verify` | evidence pack anchored in the ledger, Ed25519 signature (seed file or AWS KMS), renewable seal, offline verification |
 | `cra keygen --alg id-MLDSA65-ECDSA-P384-SHA512 K`, `cra seal --seal-key K` | a seal with the composite post-quantum signature of RFC 10073 (ML-DSA-65 and ECDSA P-384; `cryptography` 48 or newer, `spec/SEAL_ALGORITHMS.md`) |
 | `cra verify-seal --ledger L [--tsa-cert PEM]` | verifies the seals recorded in a ledger: signatures, order, algorithm policy, and with `--tsa-cert` the RFC 3161 time of every record |
@@ -230,7 +256,7 @@ network by default):
 
 Every subcommand has `--help`. `cra verify` gives one authenticity verdict (`trusted-signed` > `signed` > `anchored` >
 `FAIL`) and exits 0 verified, 1 a finding against the pack, 77 not assessed, 2 unusable input, 74 receipt not written
-([`spec/RECEIPT.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.17.0/spec/RECEIPT.md)).
+([`spec/RECEIPT.md`](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/RECEIPT.md)).
 
 ## Guarantees and assumptions
 
@@ -245,13 +271,13 @@ Every subcommand has `--help`. `cra verify` gives one authenticity verdict (`tru
 - **A VEX is checked for its format, not for its content:** its statements are not compared with the vulnerability
   record or with the SBOM. CSAF 2.0 is checked for its form only (the CSAF schema is not shipped). `--component` says
   which recorded component the manufacturer named, not that the product is affected.
-- **Not the official CSIRT/ENISA channel.** The SRP is a web portal; ENISA's FAQ (re-read 12/11/2026) says no API is
+- **Not the official CSIRT/ENISA channel.** The SRP is a web portal; ENISA's FAQ (re-read 29/12/2026) says no API is
   provided at its initial release. A person submits the notice; this tool prepares, records and verifies it.
 - **The awareness instant is the manufacturer's declaration** (glossary rows v26 / i37): the evidence shows that it was
   recorded, and when, not that it is true. Whether a vulnerability is actively exploited is the manufacturer's
   determination; KEV and EUVD are surfaced as signals.
 - **An imported filing record is the source tool's declaration, not proof of submission.** The same holds for a
-  filing declared with `cra attest --filed-at`.
+  filing declared with `cra attest --filed-at`, for a submission recorded with `cra submission` and for the evidence attached to it.
 - **Identifiers and case reference (v0.2):** the CVE / EUVD identifiers are compared with the notice only when the
   notice file is given; a case reference is the signer's declaration, which no file can check.
 - **Time:** the ledger orders records; it is an objective time anchor only with an attached RFC 3161 / OpenTimestamps

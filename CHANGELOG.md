@@ -1,5 +1,37 @@
 # Changelog
 
+## 0.18.0 — 2026-12-29 — the submission to ENISA's portal, its evidence, and Sigstore bundles
+
+- **The submission beside the notice** (`cra submission submitted`, spec/SRP_SUBMISSION.md). A person submits on ENISA's portal; the ledger now keeps
+  the Notification ID, the CSIRT chosen and the ground of Art. 14(7), the role, the version of the portal and two clocks kept apart: the
+  deadline of the Regulation (72 hours from awareness) and the counter of the portal (48 hours from the early warning, ENISA FAQ question
+  26, read on 29/12/2026). `cra submission platform-unavailable` records an outage and moves no deadline; `information-request`, `information-provided`
+  and `csirt-status` record what followed. A refusal has a code and writes nothing; what is odd (late, another CSIRT than before) is recorded and
+  printed, exit 1 with `--strict`. It is a declaration of the manufacturer, not a receipt.
+- **Attestation v0.3** (spec/art14-filing/v0.3): `cra attest --submission ID` signs that record with the notice, and `--evidence KIND FILE
+  TOKEN` the SHA-256 and SHA3-256 of a screenshot, an e-mail or a PDF you kept, with an RFC 3161 token over it. The evidence does not prove that ENISA or a
+  CSIRT received anything, and the receipt says so; the file enters neither the ledger nor the statement, because it carries personal data.
+  `cra verify-attestation --evidence FILE --tsa-cert PEM` checks the file and the time; a time not checked is `not verified`. Without `--submission`
+  the statement is v0.2, as before. No published vectors for v0.3 yet: a token differs at each run.
+- **Sigstore bundles** (spec/SIGSTORE_BUNDLE.md): `cra attest --format sigstore-bundle` writes, and `cra verify-attestation` reads, a bundle v0.3 with a public
+  key hint. No public log is contacted and none is written in it. Measured on 29/12/2026 with cosign 3.1.7 without network: `verify-blob-attestation --key …
+  --insecure-ignore-tlog=true` answers `Verified OK` for v0.2 and v0.3 and exits 1 for another file or another type. A bundle cosign signs itself with an
+  Ed25519 key is not read here: it uses Ed25519ph.
+- **One spelling for a base64 value (changes verdicts).** `cra verify-attestation` and `cra seal --token-b64` took a last character whose unused bits
+  are not zero (RFC 4648 §3.5): one signature or token had several texts and hashes. The signed bytes were the same, so nothing could be forged. Refused now
+  in every envelope and when a token is written. A value without padding stays readable in a bare v0.1 or v0.2 envelope (a published vector has
+  one); v0.3 and a bundle ask for it. A seal already written with such a token keeps its verdict and is listed in `token_b64_not_canonical`
+  (spec/TIME_ANCHOR.md §12).
+- **The law re-read on 29/12/2026** (spec/LEGAL_BASIS.md): nothing changes in Art. 14. Two proposals read, COM(2026) 590 and COM(2026) 1184; neither is law. A
+  weekly workflow, `legal-sources-drift`, runs `scripts/legal_sources.py check`: new acts in CELLAR, the version of the portal, the dates of ENISA's FAQ and
+  manual and of the Commission's page on conformity assessment.
+- **The verifiers in JavaScript, Go and Rust** know the new kind of record and recompute its `record_sha3`; 225 differential cases, 0 divergences. They read packs and
+  ledgers, not attestations, as before. A verifier of 0.17.0 counts such an entry as of a kind it does not know (spec/SRP_SUBMISSION.md §5).
+- **Python API** (provisional tier): new modules `omega_cra_evol.srp_submission` and `.sigstore_bundle`; new names `TYPE_URI_V03` and `EVIDENCE_KINDS` in
+  `.art14_attest`, `decode_token` in `.rfc3161_token`, `check_file_token` in `.time_anchor`; `build_statement` takes `submission` and `evidence`,
+  `verify_envelope` `evidence_paths` and `tsa_certs`. Nothing removed.
+- **Version.** 0.18.0 because verdicts change and commands are added; in `pyproject.toml`, `omega_cra_evol/__init__.py`, `action.yml`, the README and `CITATION.cff`.
+
 ## 0.17.0 — 2026-12-27 — security: the keys of a TSA's path, and Ed25519 keys and R of a wrong order
 
 - **A TSA's path with a key that is too weak (security).** From 0.12.0, the first version that verifies a TSA, to 0.16.0 a seal

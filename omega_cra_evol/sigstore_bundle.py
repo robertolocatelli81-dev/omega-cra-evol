@@ -74,4 +74,6 @@ def read_bundle(doc: Dict[str, Any]) -> Tuple[Optional[Dict[str, Any]], Dict[str
     kid = sigs[0].get("keyid") if type(sigs) is list and isinstance(sigs[0], dict) else None
     if kid and hint and kid != hint:
         return None, info, [("bundle_hint", "the keyid of the signature is not the hint of the public key")]
+    if kid and hint:      # the hint of the format, not a signer id of the trust store: it narrows nothing here
+        env = {**env, "signatures": [{k: v for k, v in sigs[0].items() if k != "keyid"}]}
     return env, info, []

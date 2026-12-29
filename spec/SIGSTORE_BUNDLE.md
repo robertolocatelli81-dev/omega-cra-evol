@@ -51,7 +51,7 @@ The format says that clients must also be able to read the media types of its ve
 `payload` and `sig` carry their padding whatever the version of the predicate, else `base64`.
 
 Then everything is as for a bare envelope. `tlogEntries` and `timestampVerificationData`, when present and not empty, are **not evaluated** and the receipt says so
-(`bundle.not_evaluated`): the verdict is about the signature of a trusted key, and nothing is said of a log or of a time. The hint chooses no key: it is shown.
+(`bundle.not_evaluated`): the verdict is about the signature of a trusted key, and nothing is said of a log or of a time. The hint, and a `keyid` equal to it, choose no key: every key of the trust store is tried, and the hint is shown.
 
 **A bundle that cosign signs with an Ed25519 key is not read here.** cosign 3.1.7 signs it with Ed25519ph (the prehashed variant of RFC 8032), which is another algorithm:
 `signature_failed`. Measured on 29/12/2026: OpenSSL 4.1.1 verifies such a signature with `instance:Ed25519ph` and not with `instance:Ed25519`, and

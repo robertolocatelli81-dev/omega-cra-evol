@@ -16,7 +16,7 @@ from omega_cra_evol import EvidenceLocker  # noqa: E402
 HAVE_CRYPTO = importlib.util.find_spec("cryptography") is not None
 MARK = b"Mario Rossi, mario@example.org, details of the vulnerability"
 PNG, PDF, MAIL = b"\x89PNG\r\n\x1a\n" + MARK, b"%PDF-1.7\n" + MARK, b"Received: from x\r\nSubject: y\r\n\r\n" + MARK
-OTHER = (None, True, 7, "x", [], ["x"], {}, {"x": 1})
+OTHER = (None, True, 7, "x", [], ["x"], [7], {}, {"x": 1})
 
 
 @unittest.skipUnless(HAVE_CRYPTO and HAVE_OPENSSL, "cryptography and openssl needed")
@@ -156,6 +156,56 @@ class TestStatement(V03):
         st = copy.deepcopy(good)
         st["predicate"]["submission"] = second["predicate"]["submission"]
         self.assertEqual(self.reasons(st, ledger_path=self.led), ["rule6"])
+
+    def test_rule_6_on_what_the_entry_is(self):
+        from omega_cra_evol.canonical import sha3_hex
+        good = json.loads(self.build())
+
+        def claim(e, **pred):
+            from omega_cra_evol.art14_attest import _submission_fields
+            st = copy.deepcopy(good)
+            st["predicate"].update(pred)
+            st["predicate"]["submission"].update(_submission_fields(e) if "legal" in e["data"] else {"entryIndex": e["idx"], "entryHash": e["self_hash"]})
+            return st
+        entries = list(self.lk.ledger.entries())
+        self.assertEqual(self.reasons(claim(entries[1]), ledger_path=self.led), [])
+        self.assertEqual(self.reasons(claim(entries[0]), ledger_path=self.led), ["rule6"])          # the notice itself
+        self.assertEqual(self.reasons(claim(entries[1], product={"id": "other", "version": "1.0"}), ledger_path=self.led), ["product", "rule6"])
+        # an entry with a right record_sha3 and a derived value that does not follow
+        d = {k: v for k, v in copy.deepcopy(entries[1]["data"]).items() if k != "record_sha3"}
+        d["portal_counter"]["legal_minus_portal_seconds"] = 0
+        self.lk.ledger.append(dict(d, record_sha3=sha3_hex(d)))
+        self.assertEqual(self.reasons(claim(list(self.lk.ledger.entries())[2]), ledger_path=self.led), ["rule6"])
+
+    def test_the_right_record_among_others(self):
+        from omega_cra_evol.srp_submission import csirt_status
+        csirt_status(self.lk, NID, "valid", "2026-12-02T10:00:00Z")
+        self.submit(self.notice("notification", generated="2026-12-03T08:00:00+00:00"), "2026-12-03T09:00:00Z")
+        other = EvidenceLocker(self.led, "another", "1.0")
+        self.submit(self.notice(lk=other, generated="2026-12-01T09:40:00+00:00"), lk=other)
+        csirt_status(other, NID, "closed", "2026-12-02T10:00:00Z")
+        r = self.check(self.build(), ledger_path=self.led)
+        self.assertEqual((r["reasons"], r["submission"]["declared"]["entryIndex"], r["submission"]["status_in_ledger"]), ([], 1, "valid"))
+
+    def test_a_final_report_and_the_counter_the_portal_shows(self):
+        self.drop = self.notice("final_report", generated="2026-12-20T08:00:00+00:00", corrective_available_date="2026-12-10T08:00:00Z")
+        self.submit(self.drop, "2026-12-20T09:00:00Z")
+        st = json.loads(self.build())["predicate"]
+        self.assertEqual((st["deadlineAt"], st["submission"]["legalDeadlineAt"], st["submission"]["portalCounterAt"]), (None, "2026-12-24T08:00:00Z", None))
+        self.assertEqual(self.reasons(self.build(), ledger_path=self.led, drop_path=self.drop), [])
+        self.drop = self.notice(generated="2026-12-01T09:50:00+00:00")
+        self.submit(self.drop, nid="N2", portal_counter="2026-12-03T10:00:30Z")
+        self.assertEqual(json.loads(self.build(submission="N2"))["predicate"]["submission"]["portalCounterAt"], "2026-12-03T10:00:30Z")
+
+    def test_an_imported_notice_keeps_its_filing(self):
+        st = json.loads(self.build())
+        st["predicate"]["source"].update(tool="sbomify")
+        st["predicate"]["filing"] = {"declaredBy": "sbomify", "srpReference": "r", "filedAt": EW, "filedBy": "x"}
+        self.assertEqual(self.reasons(st), [])
+
+    def test_a_signature_that_is_not_an_object_beside_a_good_one(self):
+        self.assertEqual(self.reasons(self.build(), wrap=lambda e: dict(e, signatures=e["signatures"] + [7])), ["envelope_malformed"])
+        self.assertEqual(self.reasons(self.build(), wrap=lambda e: dict(e, signatures=e["signatures"] + [{"sig": 7}])), ["envelope_malformed"])
 
     def test_a_status_recorded_later_is_shown(self):
         from omega_cra_evol.srp_submission import csirt_status
@@ -315,7 +365,10 @@ class TestBundle(V03):
                  (["bundle_signatures"], lambda b: b["dsseEnvelope"].update(signatures=[])),
                  (["bundle_signatures"], lambda b: b["dsseEnvelope"]["signatures"].append(b["dsseEnvelope"]["signatures"][0])),
                  (["bundle_hint"], lambda b: b["dsseEnvelope"]["signatures"][0].update(keyid="psirt")),
+                 ([], lambda b: b["dsseEnvelope"]["signatures"][0].update(keyid=b["verificationMaterial"]["publicKey"]["hint"])),
+                 ([], lambda b: (b["verificationMaterial"]["publicKey"].clear(), b["dsseEnvelope"]["signatures"][0].update(keyid="psirt"))),
                  (["envelope_malformed"], lambda b: b["dsseEnvelope"].pop("payload")),
+                 (["envelope_malformed"], lambda b: b.clear()),
                  (["not_trusted", "signature_failed"], lambda b: b["dsseEnvelope"]["signatures"][0].update(sig=base64.b64encode(bytes(64)).decode())),
                  # two defects: each is said, and none hides the other
                  (["bundle_certificate", "bundle_media_type", "bundle_unknown_key"], lambda b: (b.update(mediaType="", x=1), vm(certificate={})(b)))]
