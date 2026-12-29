@@ -239,7 +239,7 @@ one of the following specifications in one of the specified versions: CycloneDX,
 Data Exchange (SPDX), version 3.0.1 or higher". The CRA does not make the TR binding (no implementing act on the SBOM
 format, Art. 13(24), as of 18/11/2026). `source.bsi_tr_03183_2` is `{"version": "2.1.0", "format_minimum_met": <bool>,
 "note": …}`: false for CycloneDX 1.2–1.5 and SPDX 2.x. It decides nothing (floor, exit code, refusal), and no other
-field of the TR is checked.
+field of the TR is checked by `cra sbom`; `cra bsi-fields` reads them one by one (spec/BSI_FIELDS.md, 29/12/2026).
 
 ## Amendment of 20/11/2026, written before the code — rules 12 and 13, the markers (released in 0.13.1, 2026-11-20)
 

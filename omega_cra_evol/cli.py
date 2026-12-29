@@ -594,6 +594,7 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--filing", required=True, action="append", help="the JSON of GET .../cra-reports/{id}/filings/{filing_id}, as received (repeat for each filing)")
     s.add_argument("--drop-dir", required=True, help="drop folder for the cra-srp/3 files")
     s.add_argument("--source-version", required=True, help="the sbomify version or commit the documents come from (recorded as declared)")
+    s = sub.add_parser("bsi-fields", help="say which data fields of BSI TR-03183-2 v2.1.0 an SBOM has and lacks, with the clause of each; writes nothing"); s.add_argument("sbom", help="a CycloneDX or SPDX JSON document")
     s = sub.add_parser("schema", help="print the SRP field schema for a stream, or a fillable template for a stage"); s.add_argument("--stream", default="vulnerability", choices=["vulnerability", "incident"])
     s.add_argument("--template", choices=["early_warning", "notification", "final_report"], help="print {field: \"\"} for the fields of this stage (R/C/O/A), ready for `cra notice --fields`")
     s.add_argument("--glossary", default=CURRENT_GLOSSARY, choices=sorted(GLOSSARIES), help="ENISA glossary snapshot (default: the newest)")
@@ -696,6 +697,14 @@ def _main(argv: List[str] = None) -> int:
         if a.template:
             _p(template(a.stream, a.template, a.glossary)); return 0
         _p({"stream": a.stream, "glossary_version": a.glossary, "fields": schema(a.stream, a.glossary)}); return 0
+    if a.cmd == "bsi-fields":
+        from .bsi_fields import bsi_fields
+        try:
+            r = bsi_fields(a.sbom)
+        except (OSError, ValueError) as e:       # exit 2, one line, as for `cra sbom`
+            _say("cra bsi-fields: refused: " + " ".join(str(e).split(" (--allow-nonconformant")[0].split())[:500] + "\n")   # an option of `cra sbom` only
+            return 2
+        _p(r); return 0 if r["complete"] else 1
     if a.cmd == "sbom":
         lk = _locker(a)
         if sum(1 for x in (a.from_cyclonedx, a.from_spdx, a.installed is not None) if x) > 1:

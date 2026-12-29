@@ -312,7 +312,8 @@ class TestStatement(V03):
                          ("no submission", {"submission": None}),
                          ("no submission", {"submission": None, "predicate": "v0.2", "evidence": [ok]}),
                          ("not v0.3", {"predicate": "v0.2"}), ("filing too", {"filing": filing})):
-            with self.subTest(name), self.assertRaises(AttestRefused):
+            said = {"no submission": "go together|give --submission", "not v0.3": "go together", "filing too": "the submission says it"}.get(name, "")
+            with self.subTest(name), self.assertRaisesRegex(AttestRefused, said):
                 self.build(**kw)
 
 

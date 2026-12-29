@@ -246,6 +246,7 @@ network by default):
 | `cra notice --stage STAGE --fields F --drop D [--strict]` | builds the notice payload, lists missing required fields, records it; says where it disagrees with the ledger (no vulnerability record for its CVE, deadline already passed, component not in the recorded SBOM); never submits it |
 | `cra import sbomify --report R --filing F …` | imports the notices recorded in sbomify, documents kept byte for byte |
 | `cra check-notice DROP [--ledger L]` | re-checks a notice under the glossary it records |
+| `cra bsi-fields SBOM` | says which data fields of BSI TR-03183-2 v2.1.0 a CycloneDX (1.6 or higher) or SPDX 3.0.1 document has and lacks, each with its clause ([spec](https://github.com/robertolocatelli81-dev/omega-cra-evol/blob/v0.18.0/spec/BSI_FIELDS.md)); records nothing |
 | `cra submission submitted DROP …` | records a submission to ENISA's portal: Notification ID, CSIRT and why, role, version of the portal, the deadline of the law and the counter of the portal; also `platform-unavailable`, `information-request`, `information-provided`, `csirt-status` |
 | `cra attest DROP` / `cra verify-attestation ENV` | signs / verifies the `art14-filing` attestation of a notice: v0.2 (default: with its CVE / EUVD identifiers and an optional case reference), v0.3 with `--submission` (and `--evidence`), or v0.1; `--format sigstore-bundle` for a bundle cosign 3 reads |
 | `cra pack`, `cra sign`, `cra seal`, `cra verify` | evidence pack anchored in the ledger, Ed25519 signature (seed file or AWS KMS), renewable seal, offline verification |

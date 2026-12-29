@@ -22,12 +22,15 @@
   in every envelope and when a token is written. A value without padding stays readable in a bare v0.1 or v0.2 envelope (a published vector has
   one); v0.3 and a bundle ask for it. A seal already written with such a token keeps its verdict and is listed in `token_b64_not_canonical`
   (spec/TIME_ANCHOR.md §12).
+- **The fields of BSI TR-03183-2 v2.1.0, one by one** (`cra bsi-fields SBOM`, spec/BSI_FIELDS.md): each required field with its clause, how many
+  components have it, which lack it, and for which kinds of component the guideline does not ask it. CycloneDX 1.6 or higher and SPDX 3.0.1, read where §8.2 of
+  the guideline puts each field; a document the guideline's §4 does not accept is not assessed. It records nothing and changes no verdict of `cra sbom`.
 - **The law re-read on 29/12/2026** (spec/LEGAL_BASIS.md): nothing changes in Art. 14. Two proposals read, COM(2026) 590 and COM(2026) 1184; neither is law. A
   weekly workflow, `legal-sources-drift`, runs `scripts/legal_sources.py check`: new acts in CELLAR, the version of the portal, the dates of ENISA's FAQ and
   manual and of the Commission's page on conformity assessment.
 - **The verifiers in JavaScript, Go and Rust** know the new kind of record and recompute its `record_sha3`; 225 differential cases, 0 divergences. They read packs and
   ledgers, not attestations, as before. A verifier of 0.17.0 counts such an entry as of a kind it does not know (spec/SRP_SUBMISSION.md §5).
-- **Python API** (provisional tier): new modules `omega_cra_evol.srp_submission` and `.sigstore_bundle`; new names `TYPE_URI_V03` and `EVIDENCE_KINDS` in
+- **Python API** (provisional tier): new modules `omega_cra_evol.srp_submission`, `.sigstore_bundle` and `.bsi_fields`; new names `TYPE_URI_V03` and `EVIDENCE_KINDS` in
   `.art14_attest`, `decode_token` in `.rfc3161_token`, `check_file_token` in `.time_anchor`; `build_statement` takes `submission` and `evidence`,
   `verify_envelope` `evidence_paths` and `tsa_certs`. Nothing removed.
 - **Version.** 0.18.0 because verdicts change and commands are added; in `pyproject.toml`, `omega_cra_evol/__init__.py`, `action.yml`, the README and `CITATION.cff`.

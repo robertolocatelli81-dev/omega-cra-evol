@@ -63,6 +63,8 @@ art14_attest.reference_ok(s: Any) -> bool
 art14_attest.sign_envelope(payload: bytes, key: Tuple[Any, str], signer_id: str, payload_type: str=PAYLOAD_TYPE) -> Dict[str, Any]
 art14_attest.verify_envelope(env_path: str, trust_store: Dict[str, str], drop_path: Optional[str]=None, ledger_path: Optional[str]=None, evidence_paths: Optional[List[str]]=None, tsa_certs: Optional[List[str]]=None) -> Dict[str, Any]
 art14_attest.z(d: datetime) -> str
+bsi_fields.SCHEMA: const
+bsi_fields.bsi_fields(path: str, raw: Optional[bytes]=None) -> Dict[str, Any]
 canonical.MAX_DEPTH: const
 canonical.MAX_SAFE_INT: const
 canonical.canonical_bytes(obj: Any) -> bytes
