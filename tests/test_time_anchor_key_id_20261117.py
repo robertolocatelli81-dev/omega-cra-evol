@@ -332,7 +332,7 @@ class KeyIdNegatives(unittest.TestCase):
                         f"\"{real}\" %*\r\nexit /b %ERRORLEVEL%\r\n")
         else:
             fake = os.path.join(bindir, "openssl")
-            with open(fake, "w") as f:
+            with open(fake, "w", newline="\n") as f:
                 f.write("#!/bin/sh\nif [ \"$1\" = verify ]; then echo 'verify: Unknown option: -no-CAstore' >&2; exit 1; fi\n"
                         f"exec {real} \"$@\"\n")
             os.chmod(fake, os.stat(fake).st_mode | stat.S_IXUSR)

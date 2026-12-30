@@ -32,7 +32,7 @@ omega-cra-evol = "omega_cra_evol.cli:main"
 Homepage = "https://github.com/robertolocatelli81-dev/omega-cra-evol"
 
 [tool.setuptools]
-# omega_cra_evol._nucleo is the copy of omega-nucleo-comune 0.10.0 (nucleo_sync.py), Apache-2.0, with its LICENSE and NOTICE
+# omega_cra_evol._nucleo is the copy of omega-nucleo-comune 0.11.0 (nucleo_sync.py), Apache-2.0, with its LICENSE and NOTICE
 packages = ["omega_cra_evol", "omega_cra_evol._nucleo", "cra_evidence"]   # cra_evidence: the earlier import name, a deprecated alias (removed not before 2027-03-31)
 
 [tool.setuptools.package-data]

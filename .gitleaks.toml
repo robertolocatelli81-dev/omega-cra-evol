@@ -1,0 +1,15 @@
+# gitleaks: the default rules, plus the exact values the scanner flags here and that are not secrets. By value and not by
+# line, so that an edit above them does not bring them back. .gitleaksignore keeps the reviewed findings of the history.
+[extend]
+useDefault = true
+
+[allowlist]
+description = "public values"
+regexTarget = "secret"
+regexes = [
+  '''^7a72250f64773c0577a38b2dc0d790246d134af5f73176d7811cacab72007092$''',  # SHA-256 of the PUBLIC release key (SIGNING.md)
+  '''^26e8958fc2b227b045c3f489f2ef98f0d5dfac05d3c63339b13802886d53fc05$''',  # Ed25519 point of order 8, a key to refuse
+  '''^YSB0b2tlbiBvZiAwLjguMCwgbm90IHBhcnNlZCBieSBpdA==$''',                    # "a token of 0.8.0, not parsed by it"
+  '''^4b353d108199c36e62861dcb3c7fb25b2425253dfe7dc03e5f918a00dfcf846a$''',  # SHA3-256 of that base64 text
+  '''^7c49b303d50586c520db2413965c50fb5b28943fe4872f59647bede72d2baea9$''',  # SHA3-256 of "eA==", the base64 of "x"
+]

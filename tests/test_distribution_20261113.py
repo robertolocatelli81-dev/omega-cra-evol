@@ -206,7 +206,7 @@ exit 0
 """
     for name in ("docker", "gh"):
         p = os.path.join(d, name)
-        with open(p, "w") as f:
+        with open(p, "w", newline="\n") as f:
             f.write(script)
         os.chmod(p, stat.S_IRWXU)
 
