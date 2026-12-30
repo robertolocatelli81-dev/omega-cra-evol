@@ -563,7 +563,7 @@ def _main(argv: List[str] = None) -> int:
     s.add_argument("--csirt", required=True, metavar="CC", help="Member State of the CSIRT designated as coordinator chosen on the portal (ISO 3166-1 alpha-2, Greece GR)")
     s.add_argument("--csirt-basis", required=True, choices=list(CSIRT_BASES), help="why that CSIRT (Art. 14(7))")
     s.add_argument("--platform-version", help="the version the portal shows, e.g. 1.6")
-    s.add_argument("--portal-counter", help="the due date the portal shows for the next stage (ISO-8601 with zone)")
+    s.add_argument("--portal-counter", help="the due date the portal shows for the next stage (RFC 3339 with Z or an offset)")
     s.add_argument("--strict", action="store_true", help="exit 1 when there are findings (late, another CSIRT than before...); they are recorded and printed either way")
     s = ssub.add_parser("platform-unavailable", allow_abbrev=False, help="the portal could not be used (this moves no deadline)"); common(s)
     s.add_argument("--from", required=True, dest="from_utc"); s.add_argument("--to", dest="to_utc", help="absent: not known, or not over")
@@ -815,6 +815,8 @@ def _main(argv: List[str] = None) -> int:
                 r = srp_submission.csirt_status(lk, a.notification_id, a.status, a.at)
         except srp_submission.SubmissionRefused as e:
             _p({"recorded": None, "reasons": [{"code": e.code, "detail": e.detail[:400]}]}); return 1
+        except ValueError as e:   # the ledger's reader, before any write: not JSON lines, not UTF-8, a line that is not a chained entry
+            _p({"recorded": None, "reasons": [{"code": "ledger_unreadable", "detail": str(e)[:400]}]}); return 1
         for f in r["findings"]:
             _say(f"cra submission: warning: {f['code']}: {f['detail']}\n")
         _p(r)

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.18.0 — 2026-12-29 — the submission to ENISA's portal, its evidence, and Sigstore bundles
+## 0.18.0 — 2026-12-30 — the submission to ENISA's portal, its evidence, and Sigstore bundles
 
 - **The submission beside the notice** (`cra submission submitted`, spec/SRP_SUBMISSION.md). A person submits on ENISA's portal; the ledger now keeps
   the Notification ID, the CSIRT chosen and the ground of Art. 14(7), the role, the version of the portal and two clocks kept apart: the

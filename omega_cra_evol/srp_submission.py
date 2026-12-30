@@ -241,6 +241,8 @@ def _earlier(lk: EvidenceLocker) -> List[Dict[str, Any]]:
     """the submission records of this product and version, in order; one that is out of form refuses the ledger"""
     out = []
     for e in lk._records():
+        if not isinstance(e, dict):
+            raise SubmissionRefused("ledger_unreadable", "a line of the ledger is not an entry")
         d = e.get("data")
         if isinstance(d, dict) and d.get("kind") == KIND:
             why = check_record(d)

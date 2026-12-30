@@ -140,6 +140,7 @@ fraction, and is recorded in UTC; anything else (no zone, `+01:60`, a space arou
 | `unknown_request` | no request with this reference is recorded for this Notification ID |
 | `duplicate_request` | the request, or its answer, is recorded already |
 | `ledger_record` | a `cra_srp_submission` record already in the ledger is not in the form of §2 |
+| `ledger_unreadable` | the ledger is not read or cannot be continued: not JSON lines, not UTF-8, a line that is not a chained entry (`cra submission`; the Python API raises the reader's `ValueError`) |
 
 Recorded, and printed as `findings` (exit 1 with `--strict`):
 
