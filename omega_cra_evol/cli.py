@@ -27,9 +27,9 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List
+from typing import Any, Dict, List, Optional
 
-from . import __version__
+from . import __version__, inputs
 from .applicability import ROLES, STREAMS
 from .locker import EvidenceLocker
 from .vex import ATTACHMENT_FORMATS, check_file
@@ -63,21 +63,23 @@ _AWS_KEY_ID = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
 _ECHOED = ("--pack-sha3", "--log-pubkey", "--sealer-pubkey", "--token-b64", "--product", "--version", "--id", "--signer-id",
            "--component", "--srp-reference", "--filed-at", "--filed-by", "--source-version", "--divergence-reason",
            "--shorter-use-reason", "--case-reference", "--aws-kms-key-id", "--aws-region", "--installed",
-           "--notification-id", "--request-ref", "--platform-version", "--submission")   # values to the next option
+           "--notification-id", "--request-ref", "--platform-version", "--submission")
+_ECHOED_COUNT = {"--case-reference": 2, "--installed": sys.maxsize}   # the values each takes; the others one: what follows is an argument of its own
 
 
 def _set_argv(argv: List[str]) -> None:
     _ARGV[:] = []            # the values of this run: an argument, or what follows "=" in --option=value
     _ECHOED_VALUES[:] = []
-    opt = None
+    left = 0
     for t in map(str, argv):
         o, eq, v = t.partition("=") if t.startswith("-") else ("", "", t)
         if t.startswith("-"):
-            opt = o if o in _ECHOED and not eq else None
+            left = _ECHOED_COUNT.get(o, 1) if o in _ECHOED and not eq else 0
             if eq and o in _ECHOED:
                 _ECHOED_VALUES.append(v)
-        elif opt:
-            _ECHOED_VALUES.append(t)   # every value up to the next option: nargs 2 (--case-reference) and * (--installed)
+        elif left:
+            left -= 1
+            _ECHOED_VALUES.append(t)
         _ARGV.append(v if eq else t)
 
 
@@ -126,6 +128,9 @@ def _aws_secrets(creds: Dict[str, str]) -> List[str]:
 def _p(obj: Any) -> None:
     """print the JSON outcome: every byte to stdout and flushed HERE, before the exit code is chosen, or
     ReceiptNotWritten (exit 74)"""
+    rec = inputs.current()
+    if rec is not None:
+        obj = {**obj, "inputs": rec.report()}
     try:
         _write_all(_hide(json.dumps(obj, indent=1, ensure_ascii=False, sort_keys=True, default=str), _ECHOED_VALUES) + "\n")
     except OSError as e:
@@ -374,6 +379,48 @@ def _refuse_empty(p: argparse.ArgumentParser, parser: argparse.ArgumentParser, a
             p.error(f"{where}{act.option_strings[-1]} needs a value (got {'' if v == '' else '--'!r})")
 
 
+# spec/INPUTS.md: the arguments whose value is the path of a file the command reads; tests/test_inputs_20261231.py has every other argument
+# in a list of its own, so that a new one is put in one of the two
+_FILE_ARGS = ("ledger", "tip_key", "from_cyclonedx", "from_spdx", "vex", "fields", "previous", "drop", "report", "filing", "file", "sbom", "pack",
+              "key", "aws_creds_file", "seal_key", "tsa_cert", "renew", "evidence", "envelope", "trust_store")
+_NO_INPUT = ("keygen", "schema", "obligations")      # they read no file and no feed
+
+
+def _recorder(parser: argparse.ArgumentParser, a: argparse.Namespace) -> inputs.Recorder:
+    files: Dict[str, List[str]] = {}
+    flags: List[str] = []
+    todo = [parser]
+    for p in todo:
+        for act in p._actions:
+            if isinstance(act, argparse._SubParsersAction):
+                todo.append(act.choices[getattr(a, act.dest)])
+                continue
+            name, v = act.option_strings[-1] if act.option_strings else act.dest, getattr(a, act.dest, None)
+            if act.nargs == 0 and v is True:
+                flags.append(name)
+            elif v is not None and act.dest in _FILE_ARGS:
+                for x in v if isinstance(v, list) else [v]:
+                    for path, n in ((x[1], name), (x[2], name + " TOKEN")) if isinstance(x, list) else ((x, name),):
+                        if n not in files.setdefault(path, []):
+                            files[path].append(n)
+    return inputs.Recorder(files, flags)
+
+
+def _note_key(name: str, public_key: str) -> None:
+    rec = inputs.current()
+    if rec is not None:
+        rec.key(name, public_key)
+
+
+def _aws_creds(path: Optional[str]) -> Dict[str, str]:
+    from .kms import load_creds_file
+    creds = load_creds_file(path) if path else {}
+    rec = inputs.current()
+    if path and rec is not None:
+        rec.withheld("--aws-creds-file")
+    return creds
+
+
 def _load_json(path: str) -> Any:
     from .ledger import parse_line, read_regular   # a regular file within the bound (a FIFO or a device is refused unread); no duplicate key
     return parse_line(read_regular(path).decode("utf-8"))
@@ -383,6 +430,7 @@ def _locker(a) -> EvidenceLocker:
     key = load_key(a.tip_key) if getattr(a, "tip_key", None) else None
     if key is not None:
         _refuse_if_argv_holds(_seed_of(key))
+        _note_key("--tip-key", key[1])
     return EvidenceLocker(a.ledger, a.product, a.version, tip_key=key, support_period_end=getattr(a, "support_period_end", None))
 
 
@@ -402,7 +450,7 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
             p.error("verify-seal: --sealer-pubkey must be 64 lower-case hex characters (Ed25519) or 4098 (composite)")
     if a.tsa_cert is not None:
         try:
-            _pins_pem(a.tsa_cert)
+            a.tsa_cert = [_pins_pem(a.tsa_cert)]      # read once: every seal is judged under the same pins
         except (ValueError, OSError) as e:
             p.error(f"verify-seal --tsa-cert: {e}")
     try:
@@ -442,6 +490,11 @@ def _verify_seal(a: argparse.Namespace, p: argparse.ArgumentParser) -> int:
         if a.pack_sha3 not in last:
             _p({"ok": False, "ledger": ledger, "reasons": ["no seal of this digest in the ledger"], "seals": []}); return 1
         last = {a.pack_sha3: last[a.pack_sha3]}
+    rec = inputs.current()
+    if rec is not None:
+        first = [e["data"].get("lte") for e in last.values()]
+        first = [x["records"][0] for x in first if isinstance(x, dict) and isinstance(x.get("records"), list) and x["records"]]
+        rec.pinned("--sealer-pubkey", a.sealer_pubkey or [], [x.get("pub") for x in first if isinstance(x, dict)])
     seals, not_run = [], None
     for dg, e in last.items():
         row: Dict[str, Any] = {"pack_sha3": dg, "ledger_idx": e.get("idx"), "records_in_ledger": count[dg],
@@ -680,7 +733,11 @@ def _main(argv: List[str] = None) -> int:
         sp_.allow_abbrev = False          # subparsers do not inherit it: `--require-source` must not become `--require-sources`
     a = p.parse_args(argv)
     _refuse_empty(p, sub.choices[a.cmd], a, a.cmd + ": ")
+    with inputs.recording(None if a.cmd in _NO_INPUT else _recorder(sub.choices[a.cmd], a)):
+        return _run(p, a)
 
+
+def _run(p: argparse.ArgumentParser, a: argparse.Namespace) -> int:
     if a.cmd == "keygen":
         try:
             if a.allow_not_private:
@@ -851,16 +908,18 @@ def _main(argv: List[str] = None) -> int:
         if a.predicate is not None and (a.predicate == "v0.3") != (a.submission is not None):
             p.error("attest: --predicate v0.3 and --submission go together")
         if a.aws_kms_key_id:
-            from .kms import KMSSigner, load_creds_file
+            from .kms import KMSSigner
             if not a.aws_region:
                 p.error("attest: --aws-region is required with --aws-kms-key-id")
-            creds = load_creds_file(a.aws_creds_file) if a.aws_creds_file else {}
+            creds = _aws_creds(a.aws_creds_file)
             _refuse_if_argv_holds(*_aws_secrets(creds))
             key = KMSSigner(a.aws_kms_key_id, a.aws_region, creds.get("AWS_ACCESS_KEY_ID"), creds.get("AWS_SECRET_ACCESS_KEY"),
                             creds.get("AWS_SESSION_TOKEN")).as_key()
+            _note_key("--aws-kms-key-id", key[1])
         elif a.key:
             key = load_key(a.key)
             _refuse_if_argv_holds(_seed_of(key))
+            _note_key("--key", key[1])
         else:
             p.error("attest: give --key or --aws-kms-key-id")
         try:
@@ -889,7 +948,7 @@ def _main(argv: List[str] = None) -> int:
         if a.tsa_cert is not None:
             from .time_anchor import _pins_pem
             try:
-                _pins_pem(a.tsa_cert)
+                a.tsa_cert = [_pins_pem(a.tsa_cert)]
             except (ValueError, OSError) as e:
                 p.error(f"verify-attestation --tsa-cert: {e}")
         r = verify_envelope(a.envelope, ts, a.drop, a.ledger, a.evidence, a.tsa_cert); _p(r)
@@ -899,17 +958,19 @@ def _main(argv: List[str] = None) -> int:
         return 0 if pk["verification"]["chain_ok"] else 1
     if a.cmd == "sign":
         if a.aws_kms_key_id:
-            from .kms import KMSSigner, load_creds_file
+            from .kms import KMSSigner
             if not a.aws_region:
                 p.error("sign: --aws-region is required with --aws-kms-key-id")
-            creds = load_creds_file(a.aws_creds_file) if a.aws_creds_file else {}
+            creds = _aws_creds(a.aws_creds_file)
             _refuse_if_argv_holds(*_aws_secrets(creds))
             signer = KMSSigner(a.aws_kms_key_id, a.aws_region, creds.get("AWS_ACCESS_KEY_ID"), creds.get("AWS_SECRET_ACCESS_KEY"), creds.get("AWS_SESSION_TOKEN"))
+            _note_key("--aws-kms-key-id", signer.public_key_hex)
             r = sign_pack(a.pack, signer.as_key(), a.signer_id); r["public_key_hex"] = signer.public_key_hex; r["backend"] = "aws-kms"; _p(r); return 0
         if not a.key:
             p.error("sign: give --key or --aws-kms-key-id")
         key = load_key(a.key)
         _refuse_if_argv_holds(_seed_of(key))
+        _note_key("--key", key[1])
         _p(sign_pack(a.pack, key, a.signer_id)); return 0
     if a.cmd == "seal":
         alg, key = "ed25519", None
@@ -921,6 +982,7 @@ def _main(argv: List[str] = None) -> int:
             seed = _seed_of(key)
             # of a composite also its parts: the ML-DSA seed, the ECPrivateKey, the P-384 scalar in it (bytes 39 to 86)
             _refuse_if_argv_holds(seed, *((seed[:32], seed[32:], seed[39:87]) if alg == SEAL_COMPOSITE else ()))
+            _note_key("--seal-key", key[1])
         lk = _locker(a)
         prev = _load_json(a.renew) if a.renew is not None else None
         if a.renew is not None and not isinstance(prev, dict):   # null would make a new chain, not a renewal
@@ -940,7 +1002,7 @@ def _main(argv: List[str] = None) -> int:
         try:
             from .time_anchor import _pins_pem
             if a.tsa_cert is not None:
-                _pins_pem(a.tsa_cert)
+                a.tsa_cert = [_pins_pem(a.tsa_cert)]
         except ValueError as e:
             p.error(f"seal --tsa-cert: {e}")
         if a.tsa_cert is not None and a.ts_source != "rfc3161":   # NEMESIS 15/11/2026: it recorded the seal, then exit 1
@@ -1002,7 +1064,12 @@ def _main(argv: List[str] = None) -> int:
                 ts = load_trust_store(read_regular(a.trust_store).decode("utf-8"))
             except (OSError, ValueError) as e:
                 _say(f"trust store unreadable: {e}\n"); return 2
-        r = verify_pack(a.pack, a.ledger, ts, a.log_pubkey, require_sources=a.require_sources); _p(r)
+        r = verify_pack(a.pack, a.ledger, ts, a.log_pubkey, require_sources=a.require_sources)
+        rec = inputs.current()
+        if a.log_pubkey is not None and rec is not None:
+            tip_ok = any(x["layer"] == "signed-tip" and x["status"] == "PASS" for x in r["layers"])
+            rec.pinned("--log-pubkey", [a.log_pubkey], [a.log_pubkey] if tip_ok else [])
+        _p(r)
         # 0 = verified; 77 = NOT ASSESSED (assessed=false: this host or the verifier itself could not judge, and no layer
         # judged against the pack); 1 = a finding against the pack. Since 27/09/2026, as omega-evidence: before, both
         # "the pack is bad" and "the tool is broken" exited 1.

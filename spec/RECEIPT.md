@@ -107,6 +107,11 @@ cases apart without reading stdout.
   or y >= p); a signature whose R does not decode or is of small order does not verify. For the pack's signature and
   the signed tip, in the four verifiers; the reasons do not change (`signature_invalid`, `tip_invalid`).
 
+- 0.19.0 (31/12/2026): `cra` adds the top-level member `inputs` (`spec/INPUTS.md`): the SHA-256 of every file the verdict rests on (pack, ledger,
+  sidecar, tip, trust store, stored source documents), the pinned log key when it is the key of the tip that verified, and the options without a
+  value that were given. It decides nothing: every other member keeps its
+  value. `verify_pack` in Python and the JavaScript, Go and Rust verifiers do not add it.
+
 ## 7. Where it does not apply in 0.6.0
 
 The Go, JS and Rust verifiers and the differential oracle are unchanged: their receipts carry no `admission`, `states`

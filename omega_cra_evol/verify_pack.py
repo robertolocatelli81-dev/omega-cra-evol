@@ -18,6 +18,7 @@ import os
 import re
 from typing import Any, Dict, List, Optional
 
+from . import inputs
 from .canonical import sha3_hex
 from .ledger import FileTooLarge, Ledger, NotRegularFile, UnreadableFile, open_regular, parse_line, read_regular
 from .locker import HONEST_SCOPE_MARK, PACK_KIND, RECORD_KINDS, source_file, unread_kinds
@@ -291,6 +292,9 @@ def _verify(path, ledger_path, trust_store, log_pubkey_hex, require_sources=Fals
     elif lp and _present(lp):
         led = Ledger(lp)
         read_el = None
+        rec = inputs.current()
+        if rec is not None:
+            rec.found(lp, "ledger_file")
         try:                                            # something is there: it must open as a regular file (a FIFO / device / directory is a FAIL, never "absent")
             fh = open_regular(lp)
         except OSError as ex:

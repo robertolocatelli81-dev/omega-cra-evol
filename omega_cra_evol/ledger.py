@@ -22,6 +22,7 @@ __all__ = [
     "read_regular",
 ]
 
+import hashlib
 import json
 import logging
 import os
@@ -30,6 +31,7 @@ import time
 from datetime import datetime, timezone
 from typing import Any, BinaryIO, Dict, Iterator, List, Optional, Tuple
 
+from . import inputs
 from .canonical import MAX_DEPTH, canonical_bytes, deep_recursion, nesting_depth, sha256_hex
 
 GENESIS = "0" * 64
@@ -145,6 +147,15 @@ def open_regular(path: str) -> BinaryIO:
 def read_regular(path: str, cap: int = MAX_DOC_BYTES) -> bytes:
     """The bytes of a regular file of at most `cap` bytes (FileTooLarge above it: refused on the size fstat reports,
     and again if more than `cap` bytes can be read — a file that grows while it is read is never buffered past the cap)."""
+    data = _read_unnoted(path, cap)
+    rec = inputs.current()
+    if rec is not None:
+        rec.digest(path, hashlib.sha256(data).hexdigest(), len(data))
+    return data
+
+
+def _read_unnoted(path: str, cap: int = MAX_DOC_BYTES) -> bytes:
+    """read_regular for what is no input of the result (spec/INPUTS.md): a secret, a copy this package is about to write"""
     with open_regular(path) as f:
         if os.fstat(f.fileno()).st_size > cap:
             raise FileTooLarge(cap)
@@ -165,9 +176,13 @@ def _read_secret_file(path: str) -> bytes:
     """read_regular for a file that holds a secret (a seed, AWS credentials): an error says what failed, never the path
     as given, which can be the secret itself put in place of its file (0.13.2)."""
     try:
-        return read_regular(path)
+        data = _read_unnoted(path)
     except OSError as e:
         raise OSError(e.errno, f"the key file cannot be read ({type(e).__name__})") from None
+    rec = inputs.current()
+    if rec is not None:
+        rec.secret(data)
+    return data
 
 
 def _no_dup_keys(pairs):
@@ -307,7 +322,11 @@ _HASH_CHUNK = 1 << 20
 
 
 def _prefix_sha256(f: BinaryIO, size: int) -> Optional[str]:
-    import hashlib
+    h = _prefix_hash(f, size)
+    return h and h.hexdigest()
+
+
+def _prefix_hash(f: BinaryIO, size: int) -> Any:
     h, left = hashlib.sha256(), size
     f.seek(0)
     while left:
@@ -315,7 +334,7 @@ def _prefix_sha256(f: BinaryIO, size: int) -> Optional[str]:
         if not b:
             return None
         h.update(b); left -= len(b)
-    return h.hexdigest()
+    return h
 
 
 def _cached_start(path: str, f: BinaryIO) -> Optional[Dict[str, Any]]:
@@ -434,9 +453,15 @@ class Ledger:
                 raise ValueError(f"record would nest deeper than {MAX_DEPTH} on its ledger line: the verifiers refuse it, so it is not written")
             f.seek(0, os.SEEK_END)
             end = f.tell()
+            rec = inputs.current()
+            whole = _prefix_hash(f, end) if rec is not None else None      # the ledger as this append read it, under its lock
+            if rec is not None and whole is not None:
+                rec.digest(self.path, whole.hexdigest(), end)
             if unterminated:
                 _log.warning("ledger %s ended without newline (crash or truncation): line closed before the new record", self.path)
             data = memoryview((b"\n" if unterminated else b"") + line)
+            if whole is not None:
+                whole.update(data)
             fd = f.fileno()
             try:   # unbuffered and whole, or not at all: a short write (full disk, file size limit) never leaves half a line
                 while data:
@@ -453,6 +478,8 @@ class Ledger:
                     from .outputs import OutputNotWritten
                     raise OutputNotWritten(f"ledger {self.path}: {e.strerror or e}; nothing was recorded, {left}") from None
                 raise
+            if rec is not None and whole is not None:
+                rec.own(self.path, whole.hexdigest())
             _write_state(self.path, f, idx + 1, lines_before + 1,   # an unterminated last line was already counted
                          self_hash, first if idx > 0 else self_hash)
             if self._tip_key is not None:
@@ -474,18 +501,27 @@ class Ledger:
             with open_regular(self.path) as g:
                 yield from self.entries(g)
             return
-        while True:
-            raw = f.readline(MAX_LINE_BYTES + 2)          # bounded read: a hostile line is never buffered whole
-            if not raw:
-                break
-            if not raw.endswith(b"\n") and len(raw) == MAX_LINE_BYTES + 2:
-                raise ValueError(f"ledger line exceeds {MAX_LINE_BYTES} bytes (cryptovalid profile: refused, never truncated)")
-            content = line_content(raw)
-            if len(content) > MAX_LINE_BYTES:             # the bound is on the content, terminator excluded, BEFORE the blank test, in all four
-                raise ValueError(f"ledger line exceeds {MAX_LINE_BYTES} bytes (cryptovalid profile: refused, never truncated)")
-            if is_blank_line(content):
-                continue
-            yield parse_line(content.decode("utf-8"))   # NaN/Infinity are not JSON: fail; invalid UTF-8: fail
+        rec, h, size, whole = inputs.current(), hashlib.sha256(), 0, False
+        try:
+            while True:
+                raw = f.readline(MAX_LINE_BYTES + 2)          # bounded read: a hostile line is never buffered whole
+                if rec is not None:
+                    h.update(raw)
+                    size += len(raw)
+                if not raw:
+                    whole = True
+                    break
+                if not raw.endswith(b"\n") and len(raw) == MAX_LINE_BYTES + 2:
+                    raise ValueError(f"ledger line exceeds {MAX_LINE_BYTES} bytes (cryptovalid profile: refused, never truncated)")
+                content = line_content(raw)
+                if len(content) > MAX_LINE_BYTES:             # the bound is on the content, terminator excluded, BEFORE the blank test, in all four
+                    raise ValueError(f"ledger line exceeds {MAX_LINE_BYTES} bytes (cryptovalid profile: refused, never truncated)")
+                if is_blank_line(content):
+                    continue
+                yield parse_line(content.decode("utf-8"))   # NaN/Infinity are not JSON: fail; invalid UTF-8: fail
+        finally:                                          # one that does not parse, or a reader that stops: what was read
+            if rec is not None:
+                rec.digest(self.path, h.hexdigest(), size, whole)
 
     def verify(self, entries: Optional[List[Dict[str, Any]]] = None, closed: bool = True) -> Dict[str, Any]:
         """Snapshot verification: every self_hash recomputes, every prev_hash links, idx contiguous, non-empty.

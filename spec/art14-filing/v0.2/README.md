@@ -165,6 +165,7 @@ receipts kept the v0.1 TypeURI, which a reader took for the type of an envelope 
 
 A v0.1 statement gets neither key: its receipt is the one the v0.1 verifier gives (measured byte for byte on the
 v0.1 vectors, CHANGELOG 0.9.0), but `predicate_type` where the statement was not read (above, since 15/11/2026).
+What `cra verify-attestation` prints has one more key from 0.19.0, `inputs` (`spec/INPUTS.md`), for every version of the statement; it decides nothing.
 
 ## 6. Producing (`cra attest`)
 
@@ -229,3 +230,4 @@ are real public records, chosen for their form, and say nothing about the synthe
   trust store checked whole, v0.1 §5; the notice file read once, v0.1 §4.2 and §6 here). Statement format, rules 1–5
   and reason codes unchanged.
 - 29/12/2026 (omega-cra-evol 0.18.0): the base64 rule of v0.1 §2 of that day (unused bits zero) applies to v0.2 too.
+- 31/12/2026 (omega-cra-evol 0.19.0; receipt of the command only): §5, the key `inputs`. Statement format, rules and reason codes unchanged.

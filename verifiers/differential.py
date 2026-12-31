@@ -511,6 +511,12 @@ def cases(base):
                "event": "csirt_status", "notification_id": "N-1", "status": "valid", "seen_utc": AW}
     case("submission_record_intact", raw_record(sub_rec, expect={"fails": []}))
     case("submission_record_sha3_false", raw_record(sub_rec, bind=False, expect={"ok": False, "fails": ["ledger-chain"]}))
+    # 0.19.0: a record with the member `inputs` (spec/INPUTS.md) is bound as one without
+    in_rec = {"kind": "cra_vuln", "product_id": "prodotto-ü", "product_version": "1", "inputs": {
+        "format": "cra-inputs/1", "tool": "omega-cra-evol", "tool_version": "0.19.0", "flags": ["--allow-overdue"],
+        "read": [{"input": "cisa_kev", "sha256": "ab" * 32, "size_bytes": 1500000}, {"input": "--tip-key", "public_key": "cd" * 32}]}}
+    case("record_inputs_intact", raw_record(in_rec, expect={"fails": []}))
+    case("record_inputs_sha3_false", raw_record(in_rec, bind=False, expect={"ok": False, "fails": ["ledger-chain"]}))
     for tag, kind in (("missing", {}), ("null", {"kind": None}), ("list", {"kind": ["cra_sbom"]}), ("int", {"kind": 5}), ("empty", {"kind": ""}),
                       ("unknown", {"kind": "cra_sbon"})):
         case(f"record_kind_{tag}", raw_record({**kind, "product_id": "p"}, bind=False))

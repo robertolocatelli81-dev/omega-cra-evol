@@ -39,6 +39,7 @@ from dataclasses import asdict, dataclass, field
 from datetime import datetime, timezone
 from typing import Any, Dict, List, Optional, Tuple
 
+from . import inputs
 from .canonical import sha3_hex
 
 
@@ -531,6 +532,22 @@ def sbom_from_installed(product_id: str, product_version: str, top_level: List[s
     """Components resolved from THIS interpreter's installed distributions. A dependency that is declared but not
     installed is recorded with version 'NOT-INSTALLED' (the floor is honest, not padded)."""
     from importlib import metadata as md
+
+    class _ReadOnce(md.Distribution):
+        """importlib.metadata reads the file again for the name, the version and each other field: here once, and noted"""
+        def __init__(self, dist: Any, key: str) -> None:
+            self._dist, self._key, self._texts = dist, key, {}
+
+        def read_text(self, filename: str) -> Optional[str]:
+            if filename not in self._texts:
+                text = self._texts[filename] = self._dist.read_text(filename)
+                rec = inputs.current()
+                if rec is not None and text is not None:
+                    rec.data("--installed", text.encode("utf-8", "surrogateescape"), self._key)
+            return self._texts[filename]
+
+        def locate_file(self, path: Any) -> Any:
+            return self._dist.locate_file(path)
     comps: Dict[str, SBOMComponent] = {}
     edges: List[List[str]] = []
     walked: List[str] = []                      # keys whose Requires-Dist was READ (only these may assert "no dependencies")
@@ -548,7 +565,7 @@ def sbom_from_installed(product_id: str, product_version: str, top_level: List[s
             continue
         seen.add(key)
         try:
-            dist = md.distribution(name)
+            dist = _ReadOnce(md.distribution(name), key)
             ver = dist.version
             lic = installed_license(dist.metadata)
             comps[key] = SBOMComponent(name=dist.metadata["Name"], version=ver[:SCHEMA_TEXT_MAX], purl=pypi_purl(key, ver[:SCHEMA_TEXT_MAX]), license=lic)

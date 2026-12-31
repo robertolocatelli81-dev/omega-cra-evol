@@ -24,7 +24,7 @@ import re
 import urllib.request
 from typing import Any, Dict, List, Optional
 
-from . import __version__
+from . import __version__, inputs
 
 OSV_BATCH = "https://api.osv.dev/v1/querybatch"
 OSV_QUERY = "https://api.osv.dev/v1/query"
@@ -38,12 +38,19 @@ POSITIVE_CONTROL = ("cryptography", "3.2", "PyPI")   # has public CVEs: if this 
 def _post_json(url: str, body: Dict[str, Any], timeout: int) -> Any:
     req = urllib.request.Request(url, method="POST", data=json.dumps(body).encode(), headers={"Content-Type": "application/json"})
     with urllib.request.urlopen(req, timeout=timeout) as r:  # nosec B310 — fixed https URLs
-        return json.loads(r.read().decode() or "{}")
+        return _noted(url, r.read())
+
+
+def _noted(url: str, raw: bytes) -> Any:
+    rec = inputs.current()
+    if rec is not None:
+        rec.data({KEV_URL: "cisa_kev", EUVD_KEV_DUMP: "enisa_euvd"}.get(url, "osv"), raw)
+    return json.loads(raw.decode() or "{}")
 
 
 def _get_json(url: str, timeout: int) -> Any:
     with urllib.request.urlopen(urllib.request.Request(url, headers={"User-Agent": "omega-cra-evol/" + __version__}), timeout=timeout) as r:  # nosec B310
-        return json.loads(r.read().decode() or "{}")
+        return _noted(url, r.read())
 
 
 def osv_query_batch(components: List[Dict[str, str]], timeout: int = 30) -> Dict[str, Any]:

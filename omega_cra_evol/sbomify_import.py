@@ -35,7 +35,7 @@ from dataclasses import asdict
 from datetime import datetime, timezone
 from typing import Any, Callable, Dict, List, Optional, Tuple
 
-from .ledger import parse_line, read_regular
+from .ledger import _read_unnoted, parse_line, read_regular
 from .outputs import commit_tmp, write_tmp
 from .srp_notice import (PEC_OPTIONS, RULE9_STAGES, STAGES, DryRunDrop, SourcedSRPNotice,
                          _DATETIME_FORMATS, _present, _type_ok, check_datetime, schema)
@@ -433,7 +433,7 @@ def _store(path: str, raw: bytes, created: List[str]) -> None:
     """write raw at path (whole or not at all); an existing file must hold exactly these bytes"""
     if os.path.exists(path):
         try:                                           # bounded, a regular file only
-            same = read_regular(path, len(raw)) == raw
+            same = _read_unnoted(path, len(raw)) == raw
         except OSError:
             same = False
         if not same:

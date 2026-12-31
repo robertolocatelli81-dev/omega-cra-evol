@@ -91,6 +91,10 @@ feeds.euvd_kev_ids(timeout: int=60) -> Dict[str, Any]
 feeds.exploitation_signal(vuln_ids: List[str], kev: Optional[Dict[str, Any]]=None, euvd: Optional[Dict[str, Any]]=None) -> Dict[str, Any]
 feeds.osv_positive_control(timeout: int=30) -> Dict[str, Any]
 feeds.osv_query_batch(components: List[Dict[str, str]], timeout: int=30) -> Dict[str, Any]
+inputs.FLAGS: const
+inputs.FORMAT: const
+inputs.INPUTS: const
+inputs.check_inputs(value: Any) -> List[str]
 kms.KMSSigner: class()
 kms.KMSSigner.__init__(self, key_id: str, region: str, access_key: Optional[str]=None, secret_key: Optional[str]=None, session_token: Optional[str]=None, endpoint: Optional[str]=None, timeout: int=15)
 kms.KMSSigner.sign(self, data: bytes) -> bytes

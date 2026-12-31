@@ -1,5 +1,28 @@
 # Changelog
 
+## 0.19.0 — unreleased — every result says which bytes it rests on
+
+- **The member `inputs`** (spec/INPUTS.md, format `cra-inputs/1`, closed). The JSON outcome of each command that reads a file, a feed or a public key has
+  the SHA-256 and the size of the bytes read, for each input; the public key of each key used; the options that are decisions (`--allow-overdue`,
+  `--assert-source`, `--strict`…). The records of `cra sbom`, `cra vuln`, `cra notice`, `cra import` and `cra seal` have it too, bound by `record_sha3`. Measured on
+  0.18.0: of 47 pairs of a command and a file or feed it reads, 8 had the digest in the outcome or in the record; now all. Two runs of `cra verify` under
+  two trust stores gave the same receipt, and `--allow-overdue` turned exit 1 into 0 without a trace: now both show.
+- **What is not there:** no path, file name, host or user; of a key file only its public key, of an AWS credentials file only that one was read; if the
+  bytes of a key or credentials file, or their beginning, are also read as another input, that row is withheld (a secret given only in the place of
+  another file is hashed as any file). A pinned key (`--log-pubkey`, `--sealer-pubkey`) is named only when it is the
+  key of what was read: otherwise `unmatched`, because a private seed typed in its place looks the same. `inputs` is a statement of the program, not a proof.
+- **Fewer readings.** `--tsa-cert` was read once for the check and again for each seal or evidence, `--seal-key` twice, the metadata of an installed
+  package several times: now once, so the bytes judged are the bytes named. The document of `cra sbom` is still read twice, and compared. The ledger is
+  read more than once by several commands; if somebody else writes it in between, the row says `changed`.
+- **A secret typed after an option's value is not repeated.** Up to 0.18.0, of an option whose value the outcome repeats (`--version`, `--product`…), every
+  argument up to the next option was taken for its value: `cra submission submitted … --version 1.0 SECRET` printed SECRET. Now only the values it takes.
+- **Compatible.** No verdict and no exit code changes. Ledgers, packs and receipts of 0.18.0 and earlier are read as before; a ledger with the member
+  verifies with 0.18.0. The keys of `cra_srp_submission` are closed: that record does not get it. A program that compares the whole stdout of two runs,
+  or refuses a member it does not know, sees one more.
+- **Python API** (provisional tier): new module `omega_cra_evol.inputs` with `check_inputs`, `INPUTS`, `FLAGS`, `FORMAT`. A record made from Python, not with
+  `cra`, has no `inputs`. Nothing removed.
+- **omega-nucleo-comune 0.11.1** (was 0.11.0) in `omega_cra_evol/_nucleo/`.
+
 ## 0.18.0 — 2026-12-30 — the submission to ENISA's portal, its evidence, and Sigstore bundles
 
 - **The submission beside the notice** (`cra submission submitted`, spec/SRP_SUBMISSION.md). A person submits on ENISA's portal; the ledger now keeps

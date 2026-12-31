@@ -176,6 +176,7 @@ class TestV02Vectors(unittest.TestCase):
 @unittest.skipUnless(HAVE_CRYPTO, "the vectors are signed: cryptography needed to check them")
 class TestV01ReceiptsUnchanged(unittest.TestCase):
     def test_receipts_of_the_v01_vectors_are_those_of_080_byte_for_byte(self):
+        from omega_cra_evol.inputs import check_inputs
         names = sorted(n[:-5] for n in os.listdir(R080) if n.endswith(".json"))
         self.assertEqual(len(names), 51)     # the 52 vectors of 0.8.0 but predicate_type_wrong (its TypeURI is now defined)
         vs = {v["name"]: v for v in manifest(V1)["vectors"]}
@@ -204,7 +205,12 @@ class TestV01ReceiptsUnchanged(unittest.TestCase):
                     self.assertEqual(old["predicate_type"], TYPE_V01)
                     stdout = want["stdout"].replace('"predicate_type": %s' % json.dumps(TYPE_V01),
                                                     '"predicate_type": %s' % json.dumps(expect), 1)
-                    self.assertEqual(out, stdout)
+                    # 0.19.0: the command adds `inputs` (spec/INPUTS.md), and nothing else changes. The bytes printed are compared,
+                    # not a second writing of them: the receipt of 0.8.0 with that one member more
+                    was, added = json.loads(stdout), json.loads(out)["inputs"]
+                    self.assertEqual(json.dumps(was, indent=1, ensure_ascii=False, sort_keys=True) + "\n", stdout)      # control
+                    self.assertEqual(check_inputs(added), [])
+                    self.assertEqual(out, json.dumps({**was, "inputs": added}, indent=1, ensure_ascii=False, sort_keys=True) + "\n")
         finally:
             os.chdir(cwd)
 

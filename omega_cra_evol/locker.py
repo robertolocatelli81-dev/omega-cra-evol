@@ -29,7 +29,8 @@ from typing import Any, Dict, List, Optional, Tuple
 from .outputs import OutputNotWritten, TipNotWritten, commit_tmp, refuse_directory, write_tmp
 
 from .canonical import deep_recursion, floatfree, sha3_hex
-from .ledger import FileTooLarge, Ledger, NotRegularFile, UnreadableFile, read_regular
+from . import inputs
+from .ledger import FileTooLarge, Ledger, NotRegularFile, UnreadableFile, _read_unnoted, read_regular
 from .longterm import LongTermEvidence, Signer
 from .vex import ATTACHMENT_FORMATS as _ATTACHMENT_FORMATS, check_attachment
 from .sbom import INGESTED_FORMATS, MAX_SOURCE_BYTES, SBOMRecord, reingest, resolved_components
@@ -63,6 +64,10 @@ def source_file(ledger_path: str, sha256: str) -> str:
     return os.path.join(sources_dir(ledger_path), sha256 + ".json")
 
 
+# spec/INPUTS.md §1: the records the command writes with the member `inputs` (the keys of a cra_srp_submission are closed)
+_WITH_INPUTS = ("cra_sbom", "cra_vuln", "cra_srp_notice", "cra_longterm_seal")
+
+
 def _bind(entry: Dict[str, Any]) -> Dict[str, Any]:
     entry = floatfree(entry)
     entry["record_sha3"] = sha3_hex(entry)      # content-binding: recomputed by verify()
@@ -94,6 +99,9 @@ class EvidenceLocker:
         self._lock = threading.Lock()
 
     def _append(self, entry: Dict[str, Any]) -> Dict[str, Any]:
+        rec = inputs.current()
+        if rec is not None and entry["kind"] in _WITH_INPUTS:
+            entry = {**entry, "inputs": rec.report(ledger=False)}
         with self._lock:
             try:
                 with deep_recursion():
@@ -147,7 +155,7 @@ class EvidenceLocker:
                 raise OutputNotWritten(f"{sources_dir(self.ledger.path)}: {e.strerror or e}; nothing was recorded") from None
             if os.path.exists(dst):
                 try:                                   # bounded compare: never read an oversized stored file whole,
-                    same_bytes = read_regular(dst, len(raw)) == raw     # nor something that is not a regular file
+                    same_bytes = _read_unnoted(dst, len(raw)) == raw     # nor something that is not a regular file
                 except UnreadableFile:
                     same_bytes = False
                 if not same_bytes:
@@ -461,7 +469,7 @@ class EvidenceLocker:
             raise ValueError("pack_sha3 must be a 64-hex SHA3-256 digest")
         if not external_digest:   # by default only a pack ANCHORED in this ledger can be sealed (a seal over nothing is noise)
             anchored = any(isinstance(e, dict) and isinstance(e.get("data"), dict) and e["data"].get("kind") == "cra_pack_anchor"
-                           and e["data"].get("anchored_pack_sha3") == pack_sha3 for e in self.ledger.entries())
+                           and e["data"].get("anchored_pack_sha3") == pack_sha3 for e in list(self.ledger.entries()))
             if not anchored:
                 raise ValueError("digest is not anchored in this ledger (write the pack first, or pass external_digest=True for a foreign digest)")
         lte = LongTermEvidence.from_dict(previous) if previous is not None else LongTermEvidence(evidence_digest=pack_sha3)

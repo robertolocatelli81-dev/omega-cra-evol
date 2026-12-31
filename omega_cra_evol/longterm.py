@@ -188,7 +188,7 @@ REGISTRY: Dict[str, Dict[str, Callable]] = {
 def load_seal_key(path: str) -> Tuple[str, Tuple[Any, str]]:
     """(algorithm, (private key, public key hex)) of a key file; its length says which (spec/SEAL_ALGORITHMS.md §3)"""
     from .ledger import _read_secret_file
-    from .signing import load_key
+    from .signing import _key_of
     raw = _read_secret_file(path).strip()
     if len(raw) == 2 * composite.COMPOSITE_SK_LEN:
         try:
@@ -196,7 +196,7 @@ def load_seal_key(path: str) -> Tuple[str, Tuple[Any, str]]:
         except ValueError:   # UnicodeDecodeError too: neither is repeated, both name bytes of the file
             raise ValueError("the key file is not a composite private key (192 hex digits)") from None
         return SEAL_COMPOSITE, (sk, composite.public_key_p384(sk).hex())
-    return "ed25519", load_key(path)
+    return "ed25519", _key_of(raw)      # of the bytes whose length was looked at
 
 
 def register_algorithm(name: str, gen: Callable, sign: Callable, verify: Callable) -> None:

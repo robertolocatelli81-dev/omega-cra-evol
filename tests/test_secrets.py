@@ -219,6 +219,33 @@ class SeedFiles(Base):
             self.assertEqual(r.returncode, 2, (argv, r.stderr))
             self.none(argv[0], r.stdout, r.stderr)
 
+    def test_only_the_values_an_option_takes_are_repeated(self):
+        """0.19.0: a secret typed as the argument after `--version 1.0` was taken for one more value of it, and repeated"""
+        import argparse
+        from omega_cra_evol import cli
+        todo, seen = [], 0
+        with mock.patch.object(cli._Parser, "parse_args", lambda p, *a: (todo.append(p), p.exit())), self.assertRaises(SystemExit):
+            cli._main([])
+        for p in todo:
+            for act in p._actions:
+                if isinstance(act, argparse._SubParsersAction):
+                    todo.extend(act.choices.values())
+                    continue
+                for o in set(act.option_strings) & set(cli._ECHOED):
+                    if act.nargs == 0:      # `cra --version`, the program's own
+                        continue
+                    seen += 1
+                    n = {None: 1, "*": sys.maxsize}.get(act.nargs, act.nargs)
+                    self.assertEqual(cli._ECHOED_COUNT.get(o, 1), n, o)
+                    if n != sys.maxsize:
+                        with self.subTest(o, prog=p.prog):
+                            cli._set_argv([o, *["v"] * n, SK])
+                            self.assertNotIn(SK, cli._hide(SK, cli._ECHOED_VALUES))
+                            cli._set_argv([o, *["v"] * (n - 1), SK])     # positive control: its own value is repeated
+                            self.assertIn(SK, cli._hide(SK, cli._ECHOED_VALUES))
+        cli._set_argv([])
+        self.assertGreater(seen, 20)
+
     def test_the_bound_of_a_repeated_argument(self):
         longpath = self.file("f" * 45 + ".json", "{}")
         for arg, shown in (("a" * 39, True), ("a" * 40, False), (longpath, True), (os.path.join(self.d, "nofolder", "g" * 45), False)):
