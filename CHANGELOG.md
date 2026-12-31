@@ -16,6 +16,8 @@
   read more than once by several commands; if somebody else writes it in between, the row says `changed`.
 - **A secret typed after an option's value is not repeated.** Up to 0.18.0, of an option whose value the outcome repeats (`--version`, `--product`…), every
   argument up to the next option was taken for its value: `cra submission submitted … --version 1.0 SECRET` printed SECRET. Now only the values it takes.
+  An argument that starts with `-` and is no option (after `--`, or a private key in PEM) and has a `=` was repeated up to that `=`: now hidden too. Unchanged:
+  a secret typed as the value of such an option, or as the name of a file the command then writes (`--out`), is repeated and recorded.
 - **Compatible.** No verdict and no exit code changes. Ledgers, packs and receipts of 0.18.0 and earlier are read as before; a ledger with the member
   verifies with 0.18.0. The keys of `cra_srp_submission` are closed: that record does not get it. A program that compares the whole stdout of two runs,
   or refuses a member it does not know, sees one more.

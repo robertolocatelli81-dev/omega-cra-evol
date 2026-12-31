@@ -68,19 +68,20 @@ _ECHOED_COUNT = {"--case-reference": 2, "--installed": sys.maxsize}   # the valu
 
 
 def _set_argv(argv: List[str]) -> None:
-    _ARGV[:] = []            # the values of this run: an argument, or what follows "=" in --option=value
+    _ARGV[:] = []            # the arguments of this run, and what follows "=" in --option=value
     _ECHOED_VALUES[:] = []
-    left = 0
+    left, plain = 0, False   # plain: after "--" no argument is an option
     for t in map(str, argv):
-        o, eq, v = t.partition("=") if t.startswith("-") else ("", "", t)
-        if t.startswith("-"):
+        plain = plain or t == "--"
+        o, eq, v = t.partition("=") if t.startswith("-") and not plain else ("", "", t)
+        if o:
             left = _ECHOED_COUNT.get(o, 1) if o in _ECHOED and not eq else 0
             if eq and o in _ECHOED:
                 _ECHOED_VALUES.append(v)
         elif left:
             left -= 1
             _ECHOED_VALUES.append(t)
-        _ARGV.append(v if eq else t)
+        _ARGV.extend((t, v))   # t too: with a "-" first and a "=" in it, it may be no option (a PEM, a path after "--")
 
 
 def _names_a_path(s: str) -> bool:

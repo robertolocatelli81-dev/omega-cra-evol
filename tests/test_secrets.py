@@ -223,7 +223,7 @@ class SeedFiles(Base):
         """0.19.0: a secret typed as the argument after `--version 1.0` was taken for one more value of it, and repeated"""
         import argparse
         from omega_cra_evol import cli
-        todo, seen = [], 0
+        todo, seen = [], set()
         with mock.patch.object(cli._Parser, "parse_args", lambda p, *a: (todo.append(p), p.exit())), self.assertRaises(SystemExit):
             cli._main([])
         for p in todo:
@@ -232,9 +232,9 @@ class SeedFiles(Base):
                     todo.extend(act.choices.values())
                     continue
                 for o in set(act.option_strings) & set(cli._ECHOED):
-                    if act.nargs == 0:      # `cra --version`, the program's own
+                    if p.prog == "cra":      # `cra --version`, the program's own: no value
                         continue
-                    seen += 1
+                    seen.add(o)
                     n = {None: 1, "*": sys.maxsize}.get(act.nargs, act.nargs)
                     self.assertEqual(cli._ECHOED_COUNT.get(o, 1), n, o)
                     if n != sys.maxsize:
@@ -244,7 +244,30 @@ class SeedFiles(Base):
                             cli._set_argv([o, *["v"] * (n - 1), SK])     # positive control: its own value is repeated
                             self.assertIn(SK, cli._hide(SK, cli._ECHOED_VALUES))
         cli._set_argv([])
-        self.assertGreater(seen, 20)
+        self.assertEqual(seen, set(cli._ECHOED))      # no name of the list is left without its option
+        self.assertLessEqual(set(cli._ECHOED_COUNT), seen)
+
+    def test_an_argument_that_only_looks_like_an_option_is_not_repeated(self):
+        """after "--", or with a space in it (a PEM), an argument that starts with "-" is a positional one: up to 0.18.0 what came before its
+        "=" was repeated in the outcome"""
+        led, _, _ = self.ledger_and_pack()
+        dash, label = "-" + KEYNAME + "=", "EC PRIVATE KEY"
+        body = base64.b64encode(hashlib.sha512(b"pem").digest()).decode()
+        pem = f"-----BEGIN {label}-----\n{body}\n-----END {label}-----"
+        for argv in (("check-notice", "--ledger", led, "--", dash), ("check-notice", pem, "--ledger", led), ("verify", "--", dash),
+                     ("check-notice", "--ledger", led, "--", "--version", SK), ("check-notice", "--ledger", led, "--", "--version=" + SK)):
+            r = self.cli(*argv)
+            self.assertNotEqual(r.returncode, 0, argv)
+            for part in (KEYNAME, body[:40], SK):
+                self.assertNotIn(part.encode(), r.stdout + r.stderr, argv)
+        from omega_cra_evol import cli
+        for argv in ([SK], ["--out", "o", SK], ["--out", SK], ["--key=" + SK], ["--signer-id=me", SK], ["--installed", "pip", "--out", SK],
+                     ["--", "--version", SK]):
+            cli._set_argv(argv)
+            self.assertNotIn(SK, cli._hide(SK, cli._ECHOED_VALUES), argv)
+        cli._set_argv(["--version=" + SK])      # positive control
+        self.assertIn(SK, cli._hide(SK, cli._ECHOED_VALUES))
+        cli._set_argv([])
 
     def test_the_bound_of_a_repeated_argument(self):
         longpath = self.file("f" * 45 + ".json", "{}")
