@@ -80,9 +80,14 @@ class TestRefused(unittest.TestCase):
 
     def test_a_long_reason_is_cut_at_500_characters(self):
         with tempfile.TemporaryDirectory() as tmp:
-            absent = os.path.join(tmp, "d" * 200, "e" * 200, "f" * 200 + ".json")
-            p, written = cra(tmp, "--from-spdx", absent)
-            prefix = "cra sbom: refused, nothing recorded: "
+            folder, prefix = os.path.join(tmp, "d" * 200, "e" * 200), "cra sbom: refused, nothing recorded: "
+            name = "f" * 200 + ".json"
+            p, written = cra(tmp, "--from-spdx", os.path.join(folder, name))    # no such folder: it can be a secret, not repeated
+            self.assertEqual((p.returncode, written), (2, []))
+            self.assertIn("characters not repeated>", p.stderr)
+            self.assertNotIn("d" * 20, p.stderr)
+            os.makedirs(folder)
+            p, written = cra(tmp, "--from-spdx", os.path.join(folder, name))    # a path in a folder that exists is repeated
             self.assertEqual((p.returncode, written), (2, []))
             self.assertEqual(len(p.stderr.rstrip("\n")), len(prefix) + 500, p.stderr)
             self.assertTrue(p.stderr.endswith("\n"))
