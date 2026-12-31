@@ -58,7 +58,7 @@ jobs:
         run: |
           python -m pip install ".[sign,schema]"
           python -m pip install "packaging==26.4; python_version >= '3.10'" "packaging==26.3; python_version < '3.10'"   # 26.4 needs Python 3.10; the second implementation of tests/test_marker_fallback_20261118.py: without it 2 tests ran in no job
-          python -m pip install https://github.com/robertolocatelli81-dev/cryptovalid-opencore/releases/download/v0.34.0/cryptovalid_opencore-0.34.0-py3-none-any.whl#sha256=566de7f1497c344fbf4af3c93b26c1927974f63e08848782fcf4a1b0b025bb10
+          python -m pip install https://github.com/robertolocatelli81-dev/cryptovalid-opencore/releases/download/v0.35.0/cryptovalid_opencore-0.35.0-py3-none-any.whl#sha256=203dafeebf2ed7a38efc5069aafc04e67cb2f5b2e17f642068ec5d3c8a1f23e5
       - name: Install (sign) - cryptography only; jsonschema must be absent
         if: matrix.extras == 'sign'
         run: |

@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.19.0 — unreleased — every result says which bytes it rests on
+## 0.19.0 — 2027-01-01 — every result says which bytes it rests on
 
 - **The member `inputs`** (spec/INPUTS.md, format `cra-inputs/1`, closed). The JSON outcome of each command that reads a file, a feed or a public key has
   the SHA-256 and the size of the bytes read, for each input; the public key of each key used; the options that are decisions (`--allow-overdue`,
