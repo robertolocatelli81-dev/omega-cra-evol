@@ -250,6 +250,7 @@ class SeedFiles(Base):
     def test_an_argument_that_only_looks_like_an_option_is_not_repeated(self):
         """after "--", or with a space in it (a PEM), an argument that starts with "-" is a positional one: up to 0.18.0 what came before its
         "=" was repeated in the outcome"""
+        from omega_cra_evol import cli
         led, _, _ = self.ledger_and_pack()
         dash, label = "-" + KEYNAME + "=", "EC PRIVATE KEY"
         body = base64.b64encode(hashlib.sha512(b"pem").digest()).decode()
@@ -258,9 +259,8 @@ class SeedFiles(Base):
                      ("check-notice", "--ledger", led, "--", "--version", SK), ("check-notice", "--ledger", led, "--", "--version=" + SK)):
             r = self.cli(*argv)
             self.assertNotEqual(r.returncode, 0, argv)
-            for part in (KEYNAME, body[:40], SK):
+            for part in {t[i:i + cli._PART] for t in (KEYNAME, body, SK) for i in range(len(t) - cli._PART + 1)}:
                 self.assertNotIn(part.encode(), r.stdout + r.stderr, argv)
-        from omega_cra_evol import cli
         for argv in ([SK], ["--out", "o", SK], ["--out", SK], ["--key=" + SK], ["--signer-id=me", SK], ["--installed", "pip", "--out", SK],
                      ["--", "--version", SK]):
             cli._set_argv(argv)
@@ -268,6 +268,64 @@ class SeedFiles(Base):
         cli._set_argv(["--version=" + SK])      # positive control
         self.assertIn(SK, cli._hide(SK, cli._ECHOED_VALUES))
         cli._set_argv([])
+
+    def test_a_part_of_a_secret_is_not_repeated(self):
+        """0.19.0: the secret was hidden only when whole: on Windows an error message cut at its bound left 78 characters of a key,
+        and everywhere `drop_file` had what followed its last "/" (CI run 53025896073)"""
+        from omega_cra_evol import cli
+        body = base64.b64encode(hashlib.sha512(b"part").digest()).decode()
+        cli._set_argv([body])
+        for i in range(0, len(body), 7):
+            for j in range(i + 1, len(body) + 1):
+                hidden, n = cli._hide(f"a: {body[i:j]}; b"), j - i
+                self.assertEqual(hidden, f"a: {body[i:j] if n < cli._PART else '<%d characters not repeated>' % n}; b", (i, j))
+        self.assertEqual(cli._hide(f"{body} {body[5:40]}|{body[:9]}|"), f"<{len(body)} characters not repeated> <35 characters not repeated>|{body[:9]}|")
+        self.assertEqual(cli._hide(body), f"<{len(body)} characters not repeated>")
+        self.assertEqual(cli._hide(""), "")
+        self.assertEqual(cli._PART, 20)      # the bound the changelog declares
+        self.assertEqual(cli._hide(body[:20] + body[40:60]), "<40 characters not repeated>")
+        self.assertEqual(cli._hide(f"a {body} b {body} c {body} d"), "a {0} b {0} c {0} d".format(f"<{len(body)} characters not repeated>"))
+        cli._set_argv(["--product", SK, "--out", "o-" + SK])      # what the outcome repeats by contract stays, typed twice too
+        self.assertEqual(cli._hide(SK, cli._ECHOED_VALUES), SK)
+        cli._set_argv([])
+        self.assertEqual(cli._hide(body), body)      # positive control: hidden only because it is an argument
+
+    def test_white_space_does_not_split_a_secret(self):
+        """the last line of a PEM is shorter than 40 characters (P-256: 36), a seed can be typed in groups; the message of Windows for such a
+        name (WinError 123) has it as repr(), cut at any bound"""
+        from omega_cra_evol import cli
+        raw = base64.b64encode((hashlib.sha512(b"pem").digest() * 2)[:121]).decode()
+        lines, label = [raw[i:i + 64] for i in range(0, len(raw), 64)], "EC PRIVATE KEY"
+        self.assertEqual(len(lines[-1]), 36)
+        groups = " ".join(SEED.hex()[i:i + 8] for i in range(0, 64, 8))
+        for nl in ("\n", "\r\n"):
+            pem = nl.join((f"-----BEGIN {label}-----", *lines, f"-----END {label}-----"))
+            for argv in (("vex", pem, "--format", "openvex"), ("verify", "p.json", pem), ("verify", groups)):
+                r = self.cli(*argv)
+                self.assertNotEqual(r.returncode, 0, argv)
+                for t in (*lines, groups):
+                    for i in range(len(t) - cli._PART + 1):
+                        self.assertNotIn(t[i:i + cli._PART].encode(), r.stdout + r.stderr, argv)
+            cli._set_argv([pem])
+            for text in (repr(pem), json.dumps(pem)):
+                for cut in range(len(text) + 1):
+                    hidden = cli._hide("[WinError 123] incorrect: " + text[:cut])
+                    self.assertFalse([t for t in lines for i in range(len(t) - cli._PART + 1) if t[i:i + cli._PART] in hidden], cut)
+        cli._set_argv([])
+
+    def test_a_value_that_is_no_secret_stays(self):
+        """`--option=value` is 40 characters or more with a value of 25: the value alone counts, not a part of the whole"""
+        r = self.cli("obligations", "--at=2027-01-01T00:00:00Z", "--exploitation-aware=2026-12-01T08:00:00+00:00",
+                     "--vulnerability-aware=2026-11-30T08:00:00+00:00")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn(b"2026-12-01T08:00:00+00:00", r.stdout)
+        self.assertIn(b"2026-11-30T08:00:00+00:00", r.stdout)
+        self.assertNotIn(b"not repeated", r.stdout)
+        folder = os.path.join(self.d, "a folder", "with_a_name_of_more_than_forty_characters_in_it")
+        os.makedirs(folder)
+        for name in ("notice_vulnerability_early_warning.json", "a missing notice_vulnerability_early_warning.json"):
+            r = self.cli("check-notice", os.path.join(folder, name))      # a path with spaces, in a folder that exists
+            self.assertIn(name.encode(), r.stdout)
 
     def test_the_bound_of_a_repeated_argument(self):
         longpath = self.file("f" * 45 + ".json", "{}")

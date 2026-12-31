@@ -27,7 +27,7 @@ import json
 import os
 import re
 import sys
-from typing import Any, Dict, List, Optional
+from typing import Any, Dict, Iterable, List, Optional, Set
 
 from . import __version__, inputs
 from .applicability import ROLES, STREAMS
@@ -59,6 +59,8 @@ class ReceiptNotWritten(Exception):
 _ARGV: List[str] = []
 _ECHOED_VALUES: List[str] = []
 _RUN = re.compile(r"[A-Za-z0-9+/=_.~:\\-]{40,}")
+_PART = 20   # characters: shorter ones are also words of the outcome
+_LONG = re.compile(r"--[a-z][a-z0-9-]{0,30}")
 _AWS_KEY_ID = re.compile(r"(?:AKIA|ASIA)[A-Z0-9]{16}")
 _ECHOED = ("--pack-sha3", "--log-pubkey", "--sealer-pubkey", "--token-b64", "--product", "--version", "--id", "--signer-id",
            "--component", "--srp-reference", "--filed-at", "--filed-by", "--source-version", "--divergence-reason",
@@ -68,7 +70,7 @@ _ECHOED_COUNT = {"--case-reference": 2, "--installed": sys.maxsize}   # the valu
 
 
 def _set_argv(argv: List[str]) -> None:
-    _ARGV[:] = []            # the arguments of this run, and what follows "=" in --option=value
+    _ARGV[:] = []            # the arguments of this run; of --option=value, the value
     _ECHOED_VALUES[:] = []
     left, plain = 0, False   # plain: after "--" no argument is an option
     for t in map(str, argv):
@@ -81,7 +83,7 @@ def _set_argv(argv: List[str]) -> None:
         elif left:
             left -= 1
             _ECHOED_VALUES.append(t)
-        _ARGV.extend((t, v))   # t too: with a "-" first and a "=" in it, it may be no option (a PEM, a path after "--")
+        _ARGV.append(v if eq and _LONG.fullmatch(o) else t)   # with a "-" first and a "=" in it, it may be no option (a PEM, a path after "--")
 
 
 def _names_a_path(s: str) -> bool:
@@ -90,10 +92,27 @@ def _names_a_path(s: str) -> bool:
     return os.path.exists(s) or (os.path.dirname(d) != d and os.path.isdir(d))   # "": its dirname is itself too
 
 
+def _parts(strings: Iterable[str]) -> Set[str]:
+    return {s[i:i + _PART] for s in strings for i in range(len(s) - _PART + 1)}
+
+
 def _hide(text: str, keep: List[str] = ()) -> str:
-    runs = {m.group(0) for t in _ARGV if t not in keep for m in _RUN.finditer(t) if not _names_a_path(m.group(0))}
-    for r in sorted(runs, key=len, reverse=True):
-        text = text.replace(r, "<%d characters not repeated>" % len(r))
+    # an argument with a run in it, its white space aside (a key in PEM, whose last line may be short; a seed in groups), is hidden whole and
+    # in part: an error message cut at its bound (Windows: a longer one), what follows the last "/" taken for a file name
+    parts = _parts(t for t in _ARGV if _RUN.search("".join(t.split())) and not _names_a_path(t)) - _parts(keep)
+    out, done, start, end = [], 0, 0, -1    # [start, end): the characters of `text` covered by parts that overlap
+    for i in range(len(text) - _PART + 1 if parts else 0):
+        if text[i:i + _PART] in parts:
+            if i > end:
+                if end > 0:
+                    out += [text[done:start], "<%d characters not repeated>" % (end - start)]
+                    done = end
+                start = i
+            end = i + _PART
+    if end > 0:
+        out += [text[done:start], "<%d characters not repeated>" % (end - start)]
+        done = end
+    text = "".join(out) + text[done:]
     return _AWS_KEY_ID.sub("<an AWS access key id, not repeated>", text)
 
 

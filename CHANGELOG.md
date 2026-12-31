@@ -16,6 +16,9 @@
   read more than once by several commands; if somebody else writes it in between, the row says `changed`.
 - **A secret typed after an option's value is not repeated.** Up to 0.18.0, of an option whose value the outcome repeats (`--version`, `--product`…), every
   argument up to the next option was taken for its value: `cra submission submitted … --version 1.0 SECRET` printed SECRET. Now only the values it takes.
+  A part of it is hidden too, from 20 characters: up to 0.18.0 only the whole was, and a private key in PEM typed in the place of a file name left what
+  follows its last `/` in `drop_file`, and on Windows, in a message cut at its bound, most of the rest. White space does not split it: the last, short
+  line of a PEM and a seed typed in groups are hidden too.
   An argument that starts with `-` and is no option (after `--`, or a private key in PEM) and has a `=` was repeated up to that `=`: now hidden too. Unchanged:
   a secret typed as the value of such an option, or as the name of a file the command then writes (`--out`), is repeated and recorded.
 - **Compatible.** No verdict and no exit code changes. Ledgers, packs and receipts of 0.18.0 and earlier are read as before; a ledger with the member
