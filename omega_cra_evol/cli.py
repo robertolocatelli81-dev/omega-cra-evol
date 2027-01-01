@@ -87,9 +87,10 @@ def _set_argv(argv: List[str]) -> None:
 
 
 def _names_a_path(s: str) -> bool:
-    """s exists, or has a folder part that exists and is not a root (a secret that starts with "/" names no path)"""
-    d = os.path.dirname(s)
-    return os.path.exists(s) or (os.path.dirname(d) != d and os.path.isdir(d))   # "": its dirname is itself too
+    """s exists, or has a folder part that exists and is not a root (a secret that starts with "/" names no path) and after it a name
+    without white space (a secret can follow the name of a file)"""
+    d, name = os.path.split(s)
+    return os.path.exists(s) or (os.path.dirname(d) != d and os.path.isdir(d) and not re.search(r"\s", name))   # "": its dirname is itself too
 
 
 def _parts(strings: Iterable[str]) -> Set[str]:

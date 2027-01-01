@@ -7,15 +7,15 @@ C9 omega_cra_evol/time_anchor.py:379 lista vuota = token non letto qui: openssl 
 C9 tests/test_marker_fallback_20261118.py:46 riferimento del test: None = packaging non valuta il marcatore, confrontato come tale
 C9 tests/test_sbom_sources.py:607 None = pacchetto non installato: il controllo sulla distribuzione vera non si applica
 C9 verifiers/states_bench.py:308 None = nessun JSON in uscita: il banco lo confronta come divergenza
-C19 omega_cra_evol/cli.py:683 ogni pin è letto da _pins_pem prima di tutto: file mancante, vuoto, `--` e non-certificato danno exit 2 col motivo (misurato 26/12/2026)
-C19 omega_cra_evol/cli.py:692 ogni pin è letto da _pins_pem prima di tutto: file mancante, vuoto, `--` e non-certificato danno exit 2 col motivo (misurato 26/12/2026)
-C19 omega_cra_evol/cli.py:734 ogni pin è letto da _pins_pem prima di verificare: file mancante, vuoto e non-certificato danno exit 2 (misurato 29/12/2026; tests/test_art14_v03_20261229.py)
+C19 omega_cra_evol/cli.py:684 ogni pin è letto da _pins_pem prima di tutto: file mancante, vuoto, `--` e non-certificato danno exit 2 col motivo (misurato 26/12/2026)
+C19 omega_cra_evol/cli.py:693 ogni pin è letto da _pins_pem prima di tutto: file mancante, vuoto, `--` e non-certificato danno exit 2 col motivo (misurato 26/12/2026)
+C19 omega_cra_evol/cli.py:735 ogni pin è letto da _pins_pem prima di verificare: file mancante, vuoto e non-certificato danno exit 2 (misurato 29/12/2026; tests/test_art14_v03_20261229.py)
 C25 scripts/repro_sdist.py:42 il file è creato con open(…, "xb"): un nome già presente, anche un link, è un errore e non viene seguito
-C34 omega_cra_evol/cli.py:868 il valore vuoto è già rifiutato da _refuse_empty con exit 2 (tests/test_silent_cli_20261226.py)
+C34 omega_cra_evol/cli.py:869 il valore vuoto è già rifiutato da _refuse_empty con exit 2 (tests/test_silent_cli_20261226.py)
 C34 scripts/srp_glossary.py:86 p è il lettore HTML della pagina, non un'opzione
 C34 verifiers/closed_schema_mutants.py:312 `--only` vuoto fa girare tutti i verificatori: il ramo più severo, banco di prova
-C35 omega_cra_evol/cli.py:1056 il valore vuoto è già rifiutato: _refuse_empty o _pins_pem, exit 2 (misurato 26/12/2026)
-C35 omega_cra_evol/cli.py:1080 il valore vuoto è già rifiutato: _refuse_empty o _pins_pem, exit 2 (misurato 26/12/2026)
+C35 omega_cra_evol/cli.py:1057 il valore vuoto è già rifiutato: _refuse_empty o _pins_pem, exit 2 (misurato 26/12/2026)
+C35 omega_cra_evol/cli.py:1081 il valore vuoto è già rifiutato: _refuse_empty o _pins_pem, exit 2 (misurato 26/12/2026)
 C37 verifiers/differential.py:908 condizione booleana (hazard, oppure un esito dichiarato), non un default che sostituisce un valore
 C38 omega_cra_evol/data/cyclonedx/bom-1.5.schema.json:2484 testo ufficiale dello schema CycloneDX, copiato senza modifiche: è un esempio della specifica, non un'attribuzione
 C38 omega_cra_evol/data/cyclonedx/bom-1.6.schema.json:3160 testo ufficiale dello schema CycloneDX, copiato senza modifiche: è un esempio della specifica, non un'attribuzione
@@ -34,23 +34,23 @@ C135 omega_cra_evol/time_anchor.py:72 un pin sotto «X509 CERTIFICATE» o «TRUS
 C135 omega_cra_evol/time_anchor.py:406 un pin sotto «X509 CERTIFICATE» o «TRUSTED CERTIFICATE» è rifiutato con ValueError prima di openssl, chiave buona o debole (misurato 26/12/2026); gli altri lettori vedono quei pin o un file scritto da openssl
 C135 omega_cra_evol/time_anchor.py:684 un pin sotto «X509 CERTIFICATE» o «TRUSTED CERTIFICATE» è rifiutato con ValueError prima di openssl, chiave buona o debole (misurato 26/12/2026); gli altri lettori vedono quei pin o un file scritto da openssl
 C135 omega_cra_evol/time_anchor.py:763 un pin sotto «X509 CERTIFICATE» o «TRUSTED CERTIFICATE» è rifiutato con ValueError prima di openssl, chiave buona o debole (misurato 26/12/2026); gli altri lettori vedono quei pin o un file scritto da openssl
-C159 omega_cra_evol/cli.py:589 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:586 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:596 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:610 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:617 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:623 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:651 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:670 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:590 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:587 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:597 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:611 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:618 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:624 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:652 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
 C159 omega_cra_evol/cli.py:671 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:674 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:672 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
 C159 omega_cra_evol/cli.py:675 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:679 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:686 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:695 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:723 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:735 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
-C159 omega_cra_evol/cli.py:739 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:676 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:680 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:687 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:696 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:724 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:736 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
 C159 omega_cra_evol/cli.py:740 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
+C159 omega_cra_evol/cli.py:741 chiuso dal ciclo `sp_.allow_abbrev = False` su ogni sottocomando e da _Parser: `--hel` su tutti, `--allow-over`, `--led` danno exit 2 (misurato 26/12/2026; tests/test_silent_cli_20261226.py)
 C184 omega_cra_evol/longterm.py:95 lettura di un sigillo già scritto: una grafia non canonica tiene il verdetto ed è elencata in token_b64_not_canonical (spec/TIME_ANCHOR.md §12, _token_respelled; tests/test_review_0180_20261229.py)
 C184 omega_cra_evol/time_anchor.py:90 base64 di un blocco PEM di certificato dato come pin: conta il DER, la grafia del PEM non entra in nessuna impronta né in un verdetto

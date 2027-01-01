@@ -323,9 +323,28 @@ class SeedFiles(Base):
         self.assertNotIn(b"not repeated", r.stdout)
         folder = os.path.join(self.d, "a folder", "with_a_name_of_more_than_forty_characters_in_it")
         os.makedirs(folder)
-        for name in ("notice_vulnerability_early_warning.json", "a missing notice_vulnerability_early_warning.json"):
-            r = self.cli("check-notice", os.path.join(folder, name))      # a path with spaces, in a folder that exists
-            self.assertIn(name.encode(), r.stdout)
+        name = "notice_vulnerability_early_warning.json"
+        r = self.cli("check-notice", os.path.join(folder, name))      # a path with spaces, in a folder that exists
+        self.assertIn(name.encode(), r.stdout)
+        spaced = os.path.join(folder, "my " + name)
+        with open(spaced, "w") as f:
+            f.write("{}")
+        self.assertIn(b"my " + name.encode(), self.cli("check-notice", spaced).stdout)      # a file that exists, whatever its name
+
+    def test_a_secret_after_the_name_of_a_file(self):
+        """one argument, `FOLDER/name.json SECRET`: the folder exists, and the whole was taken for a path"""
+        from omega_cra_evol import cli
+        groups = " ".join(SEED.hex()[i:i + 8] for i in range(0, 64, 8))
+        label, body = "PRIVATE KEY", base64.b64encode(hashlib.sha512(b"after").digest()[:48]).decode()
+        pem = f"-----BEGIN {label}-----\n{body}\n-----END {label}-----"
+        for secret in (SK, SEED.hex(), groups, pem):
+            for gap in (" ", "\n", "\t"):
+                arg = os.path.join(self.d, "name.json") + gap + secret
+                for argv in (("check-notice", arg), ("verify", arg), ("vex", arg, "--format", "openvex")):
+                    r = self.cli(*argv)
+                    self.assertNotEqual(r.returncode, 0, argv)
+                    for i in range(len(secret) - cli._PART + 1):
+                        self.assertNotIn(json.dumps(secret[i:i + cli._PART])[1:-1].encode(), r.stdout + r.stderr, argv)
 
     def test_the_bound_of_a_repeated_argument(self):
         longpath = self.file("f" * 45 + ".json", "{}")
