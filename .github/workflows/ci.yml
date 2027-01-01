@@ -175,10 +175,10 @@ jobs:
         run: |
           python3 -m venv "$RUNNER_TEMP/ruff" && "$RUNNER_TEMP/ruff/bin/pip" install -q ruff==0.17.8
           "$RUNNER_TEMP/ruff/bin/ruff" check --no-cache --select F,E9 .
-      - name: omega_cra_evol/_nucleo/ is omega-nucleo-comune v0.11.1 (the tag's commit, pinned), unmodified
+      - name: omega_cra_evol/_nucleo/ is omega-nucleo-comune v0.11.2 (the tag's commit, pinned), unmodified
         run: |
-          git clone -q --depth 1 --branch v0.11.1 https://github.com/robertolocatelli81-dev/omega-nucleo-comune.git "$RUNNER_TEMP/nucleo"
-          test "$(git -C "$RUNNER_TEMP/nucleo" rev-parse HEAD)" = 0eb237f751190043a89dba2cbbcf34970865ed8c
+          git clone -q --depth 1 --branch v0.11.2 https://github.com/robertolocatelli81-dev/omega-nucleo-comune.git "$RUNNER_TEMP/nucleo"
+          test "$(git -C "$RUNNER_TEMP/nucleo" rev-parse HEAD)" = 4362d25f81b3e345cb03b87065a21686877303db
           python3 "$RUNNER_TEMP/nucleo/nucleo_sync.py" check .
   secrets:
     runs-on: ubuntu-latest
