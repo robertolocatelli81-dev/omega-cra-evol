@@ -20,7 +20,8 @@
   follows its last `/` in `drop_file`, and on Windows, in a message cut at its bound, most of the rest. White space does not split it: the last, short
   line of a PEM and a seed typed in groups are hidden too.
   An argument that starts with `-` and is no option (after `--`, or a private key in PEM) and has a `=` was repeated up to that `=`: now hidden too. Unchanged:
-  a secret typed as the value of such an option, or as the name of a file the command then writes (`--out`), is repeated and recorded.
+  a secret typed as the value of such an option, or as the name of a file the command then writes (`--out`), is repeated and recorded; one typed as the name of a file in a folder
+  that exists (`FOLDER/SECRET`) is repeated: a file named by its digest looks the same.
 - **Compatible.** No verdict and no exit code changes. Ledgers, packs and receipts of 0.18.0 and earlier are read as before; a ledger with the member
   verifies with 0.18.0. The keys of `cra_srp_submission` are closed: that record does not get it. A program that compares the whole stdout of two runs,
   or refuses a member it does not know, sees one more.

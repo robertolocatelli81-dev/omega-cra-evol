@@ -326,6 +326,8 @@ class SeedFiles(Base):
         name = "notice_vulnerability_early_warning.json"
         r = self.cli("check-notice", os.path.join(folder, name))      # a path with spaces, in a folder that exists
         self.assertIn(name.encode(), r.stdout)
+        for missing in ("My Report of 2026, v2.json", SEED.hex()[:32] + "-" + SEED.hex()[32:] + ".json"):      # missing, and named
+            self.assertIn(missing.encode(), self.cli("check-notice", os.path.join(folder, missing)).stdout)
         spaced = os.path.join(folder, "my " + name)
         with open(spaced, "w") as f:
             f.write("{}")
@@ -338,7 +340,7 @@ class SeedFiles(Base):
         label, body = "PRIVATE KEY", base64.b64encode(hashlib.sha512(b"after").digest()[:48]).decode()
         pem = f"-----BEGIN {label}-----\n{body}\n-----END {label}-----"
         for secret in (SK, SEED.hex(), groups, pem):
-            for gap in (" ", "\n", "\t"):
+            for gap in (" ", "\n", "\t", "\u00a0", ",", ":", ";"):
                 arg = os.path.join(self.d, "name.json") + gap + secret
                 for argv in (("check-notice", arg), ("verify", arg), ("vex", arg, "--format", "openvex")):
                     r = self.cli(*argv)
